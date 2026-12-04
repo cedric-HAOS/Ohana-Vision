@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Panne : après une réinstallation, chaque requête répondait « 500 ». FastAPI, que Vision ne limitait pas, était passé en 0.165.1, dont la télémétrie échoue avec la bibliothèque OpenTelemetry installée avec lui. Vision reste désormais sous FastAPI 0.142.
+
 ## [1.48.0] — 2026-12-04 — WireGuard, écrans alignés sur le module complémentaire Home Assistant
 
 - WireGuard, écrans alignés sur le module complémentaire Home Assistant : la page du plugin demande l'adresse de Home Assistant et le jeton (plus rien sur la Freebox), et le service de l'architecture porte l'entité « Running », pré-remplie avec `binary_sensor.wireguard_en_cours_d_execution`. Demande l'Agent à plugin refondu.

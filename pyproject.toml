@@ -14,7 +14,8 @@ authors = [
     { name = "Cédric Harnois" }
 ]
 dependencies = [
-    "fastapi>=0.116",
+    # 0.142 ajoute une télémétrie OpenTelemetry qui fait échouer chaque requête.
+    "fastapi>=0.116,<0.142",
     "pydantic>=2.11",
     "PyYAML>=6.0",
     "tzdata>=2025.2",
