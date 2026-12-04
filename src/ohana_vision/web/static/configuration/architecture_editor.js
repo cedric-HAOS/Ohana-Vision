@@ -19,6 +19,9 @@ import {
     servicePortPolicy,
 } from "./shared.js";
 
+// "Running" entity of the WireGuard add-on on a French Home Assistant.
+const DEFAULT_WIREGUARD_ENTITY = "binary_sensor.wireguard_en_cours_d_execution";
+
 /**
  * ConfigurationController methods: Device, service and link editors of the architecture.
  */
@@ -235,6 +238,16 @@ export const ArchitectureEditorMethods = {
     },
 
     updateHomeAssistantTelemetryServiceFields() {
+        const wireGuardFields = document.getElementById(
+            "architecture-service-wireguard-fields",
+        );
+
+        if (wireGuardFields) {
+            wireGuardFields.hidden = this.value(
+                "architecture-service-type",
+            ) !== "wireguard";
+        }
+
         const isHomeAssistantTelemetry = this.value(
             "architecture-service-type",
         ) === "home_assistant_telemetry";
@@ -377,6 +390,10 @@ export const ArchitectureEditorMethods = {
             service.critical ?? false,
         );
         this.setValue(
+            "architecture-service-wireguard-entity",
+            service.metadata?.entity_id ?? DEFAULT_WIREGUARD_ENTITY,
+        );
+        this.setValue(
             "architecture-service-home-assistant-primary-entity",
             service.metadata?.primary_entity_id
                 ?? service.metadata?.power_entity_id
@@ -490,6 +507,10 @@ export const ArchitectureEditorMethods = {
         this.setChecked(
             "architecture-service-critical",
             false,
+        );
+        this.setValue(
+            "architecture-service-wireguard-entity",
+            DEFAULT_WIREGUARD_ENTITY,
         );
         this.setValue(
             "architecture-service-home-assistant-primary-entity",
@@ -1060,6 +1081,21 @@ export const ArchitectureEditorMethods = {
             red_peak_entity_id:
                 "architecture-service-teleinformation-red-peak-entity",
         };
+
+        if (type === "wireguard") {
+            const entityId = this.value(
+                "architecture-service-wireguard-entity",
+            );
+
+            if (entityId) {
+                metadata.entity_id = entityId;
+            } else {
+                delete metadata.entity_id;
+            }
+
+            delete metadata.scheme;
+            delete metadata.server_name;
+        }
 
         if (type === "home_assistant_telemetry") {
             metadata.primary_entity_id = this.value(

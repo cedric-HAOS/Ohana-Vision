@@ -56,7 +56,7 @@ export const SERVICE_PORT_POLICIES = Object.freeze({
     shelly_telemetry: { mode: "hidden", defaultPort: null },
     teleinformation: { mode: "hidden", defaultPort: null },
     zwave: { mode: "optional", defaultPort: 3000 },
-    wireguard: { mode: "optional", defaultPort: null },
+    wireguard: { mode: "hidden", defaultPort: null },
     http: { mode: "optional", defaultPort: 80 },
     https: { mode: "optional", defaultPort: 443 },
     other: { mode: "optional", defaultPort: null },

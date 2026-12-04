@@ -1603,6 +1603,13 @@
              <div class="service-dependency-options" id="architecture-service-dependencies"></div>
              <small>Tant qu’un service coché a un incident actif, Tsunade y rattache les incidents de ce service au lieu de solliciter Katsuyu.</small>
             </fieldset>
+            <div class="configuration-form-grid configuration-span-2" id="architecture-service-wireguard-fields" hidden>
+             <label class="configuration-span-2">
+              Entité « Running » du module WireGuard
+              <input id="architecture-service-wireguard-entity" placeholder="binary_sensor.wireguard_en_cours_d_execution" type="text">
+              <small>Activez cette entité dans Home Assistant. L’adresse et le jeton se règlent dans le plugin WireGuard.</small>
+             </label>
+            </div>
             <div class="configuration-form-grid configuration-span-2" id="architecture-service-home-assistant-telemetry-fields" hidden>
              <label>
               Entité principale

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- WireGuard, écrans alignés sur le module complémentaire Home Assistant : la page du plugin demande l'adresse de Home Assistant et le jeton (plus rien sur la Freebox), et le service de l'architecture porte l'entité « Running », pré-remplie avec `binary_sensor.wireguard_en_cours_d_execution`. Demande l'Agent à plugin refondu.
+
 ## [1.47.0] — 2026-11-16 — Page Tsunade
 
 - Page Tsunade : les incidents deviennent un tableau de triage. Chaque ligne donne l'équipement et le problème suivi (plus le message de rétablissement d'un incident résolu), la cause probable propre à l'incident (`interpretation`), sa certitude (Confirmée, Probable, Contexte insuffisant, avec la confiance), l'action (réparation à autoriser en premier) et la date d'ouverture avec la durée. Recherche sans accents ni majuscules, regroupement par équipement, gravité ou jour, et filtres d'état conservés. Choisir une ligne affiche à droite la carte de l'incident et ouvre son dossier, avec les mêmes boutons qu'avant. La surveillance (À surveiller, Journaux, Réparations connues, Bilan) passe en onglets à côté de « Incidents ».

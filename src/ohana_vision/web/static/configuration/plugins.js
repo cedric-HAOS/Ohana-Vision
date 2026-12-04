@@ -364,7 +364,7 @@ export const PluginsMethods = {
         }
 
         if (plugin.id === "wireguard") {
-            return "Le serveur WireGuard est contrôlé directement dans Freebox OS. Le service WireGuard doit être déclaré sur la Freebox dans l’onglet Architecture et Ohana-Agent doit être autorisé par la Freebox.";
+            return "Cette page configure la connexion à Home Assistant, qui héberge le module WireGuard. L’entité « Running » du module est définie dans le service WireGuard de l’onglet Architecture.";
         }
 
         if (isHomeAssistantTelemetryPlugin(plugin)) {
@@ -866,28 +866,28 @@ export const PluginsMethods = {
         }
 
         if (plugin.id === "wireguard") {
-            const tokenHint = configuration.app_token_configured
-                ? "Un jeton Freebox est déjà configuré. Laissez vide pour le conserver."
-                : "Autorisez Ohana-Agent sur la Freebox, puis renseignez le jeton obtenu.";
+            const tokenHint = configuration.access_token_configured
+                ? "Un jeton Home Assistant est déjà configuré. Laissez vide pour le conserver."
+                : "Renseignez un jeton d’accès longue durée Home Assistant ou une variable d’environnement.";
 
             return `
                 ${common}
                 <label>
-                    Identifiant de l’application
-                    <input id="plugin-wireguard-app-id" type="text" value="${escapeHtml(configuration.app_id ?? "fr.ohana.agent")}" required>
-                </label>
-                <label>
-                    Version de l’application
-                    <input id="plugin-wireguard-app-version" type="text" value="${escapeHtml(configuration.app_version ?? "1.8.0")}" required>
+                    URL Home Assistant
+                    <input id="plugin-wireguard-url" type="url" value="${escapeHtml(configuration.home_assistant_url ?? "http://ha-01.ohana.lan:8123")}" required>
                 </label>
                 <label class="configuration-span-2">
-                    Jeton d’autorisation Freebox
-                    <input id="plugin-wireguard-app-token" type="password" value="" autocomplete="new-password">
+                    Jeton Home Assistant
+                    <input id="plugin-wireguard-token" type="password" value="" autocomplete="new-password">
                     <small>${escapeHtml(tokenHint)}</small>
+                </label>
+                <label class="configuration-span-2">
+                    Variable d’environnement du jeton
+                    <input id="plugin-wireguard-token-environment" type="text" value="${escapeHtml(configuration.access_token_environment_variable ?? "OHANA_HOME_ASSISTANT_TOKEN")}" placeholder="OHANA_HOME_ASSISTANT_TOKEN">
                 </label>
                 <label class="configuration-check configuration-span-2">
                     <input id="plugin-wireguard-verify-tls" type="checkbox" ${configuration.verify_tls ? "checked" : ""}>
-                    Vérifier le certificat TLS de Freebox OS
+                    Vérifier le certificat TLS de Home Assistant
                 </label>
             `;
         }
@@ -1227,19 +1227,19 @@ export const PluginsMethods = {
                 "plugin-zwave-sleeping-last-seen-alert",
             );
         } else if (plugin.id === "wireguard") {
-            configuration.app_id = this.value(
-                "plugin-wireguard-app-id",
+            configuration.home_assistant_url = this.value(
+                "plugin-wireguard-url",
             );
-            configuration.app_version = this.value(
-                "plugin-wireguard-app-version",
-            );
-            configuration.app_token =
-                this.value("plugin-wireguard-app-token")
+            configuration.access_token =
+                this.value("plugin-wireguard-token")
+                || null;
+            configuration.access_token_environment_variable =
+                this.value("plugin-wireguard-token-environment")
                 || null;
             configuration.verify_tls = this.checked(
                 "plugin-wireguard-verify-tls",
             );
-            delete configuration.app_token_configured;
+            delete configuration.access_token_configured;
         } else if (isHomeAssistantTelemetryPlugin(plugin)) {
             configuration.home_assistant_url = this.value(
                 "plugin-home-assistant-telemetry-url",

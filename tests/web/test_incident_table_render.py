@@ -78,8 +78,9 @@ const zwave = {
 const silent = {
     incident_id: 'quiet', state: 'resolved', workflow_state: 'resolved', severity: 'degraded',
     node_id: 'zwave-01', service_id: 'dns-primary', capability_id: 'dns.resolve',
-    message: 'DNS resolution succeeded.', started_at: minutesAgo(60 * 30),
-    ended_at: minutesAgo(60 * 30 - 2), repairs: [], latest_decision: null,
+    // Fixed date, older than the DNS outage: it stays the paging anchor.
+    message: 'DNS resolution succeeded.', started_at: '2026-11-14T08:00:00+01:00',
+    ended_at: '2026-11-14T08:02:00+01:00', repairs: [], latest_decision: null,
     assessment: {state: 'resolved', priority: 7},
 };
 controller.incidents = [dns, silent, zwave];

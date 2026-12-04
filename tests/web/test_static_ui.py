@@ -2719,7 +2719,13 @@ def test_plugin_ui_supports_observation_plugins() -> None:
     assert 'plugin.id === "zwave"' in js_response.text
     assert 'plugin.id === "wireguard"' in js_response.text
     assert "plugin-zwave-verify-tls" in js_response.text
-    assert "plugin-wireguard-app-token" in js_response.text
+    assert "plugin-wireguard-token" in js_response.text
+    assert "architecture-service-wireguard-entity" in html_response.text
+    assert "Freebox" not in js_response.text
+    editor = client.get("/ui/configuration/architecture_editor.js").text
+    assert "binary_sensor.wireguard_en_cours_d_execution" in editor
+    # Prefilled for a new service as well as for one without an entity.
+    assert editor.count("DEFAULT_WIREGUARD_ENTITY") == 3
     assert "plugin-wireguard-verify-tls" in js_response.text
     assert '"home_assistant_telemetry"' in js_response.text
     assert '"shelly_telemetry"' in js_response.text
