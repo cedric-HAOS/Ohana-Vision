@@ -2,6 +2,10 @@
 
 ## Non publié
 
+## [1.49.0] — 2026-12-06 — Carte de l'infrastructure
+
+- Carte de l'infrastructure : les équipements sont des icônes officielles (plus de boîtes), les Z-Wave et Wi-Fi nombreux se replient en grappes, la carte se recadre selon la taille de la fenêtre, un chemin vers Internet se met en évidence à la sélection, une recherche et une navigation entre les pannes sont ajoutées, et des points animés suivent les liens Ethernet (cadence = capacité, jamais un trafic mesuré).
+
 ## [1.48.1] — 2026-12-04 — Panne
 
 - Panne : après une réinstallation, chaque requête répondait « 500 ». FastAPI, que Vision ne limitait pas, était passé en 0.165.1, dont la télémétrie échoue avec la bibliothèque OpenTelemetry installée avec lui. Vision reste désormais sous FastAPI 0.142.
