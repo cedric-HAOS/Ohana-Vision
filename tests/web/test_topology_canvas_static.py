@@ -838,3 +838,79 @@ def test_ethernet_capacity_controls_permanent_animation_cadence() -> None:
     assert "animation:" in response.text
     assert "var(--flow-duration)" in response.text
     assert "@media (prefers-reduced-motion: reduce)" in response.text
+
+
+def test_topology_canvas_draws_equipment_as_icon_nodes() -> None:
+    """Equipment must be drawn as icon tiles, with the card as a hit area."""
+    client = make_client()
+
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
+
+    assert canvas.status_code == 200
+    assert "nodeGeometry(" in canvas.text
+    assert "createIconNodeTile(" in canvas.text
+    assert "createIconNodeHealthBadge(" in canvas.text
+    assert '"topology-device--icon-node"' in canvas.text
+    assert '"topology-device__hit-area"' in canvas.text
+    assert "packPositions(" in canvas.text
+    assert ".topology-device__tile" in stylesheet.text
+    assert ".topology-device--icon-node" in stylesheet.text
+
+
+def test_topology_canvas_folds_radio_devices_into_cluster_badges() -> None:
+    """A hub serving radio devices must expose a fold/unfold badge."""
+    client = make_client()
+
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
+
+    assert "createRadioHubIndex(" in canvas.text
+    assert "createClusterBadge(" in canvas.text
+    assert "toggleHub(" in canvas.text
+    assert "updateSemanticZoom(" in canvas.text
+    assert ".topology-device__cluster" in stylesheet.text
+    assert ".topology-canvas--far" in stylesheet.text
+
+
+def test_topology_canvas_highlights_path_to_internet() -> None:
+    """Selecting a device must light the chain of links up to Internet."""
+    client = make_client()
+
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
+
+    assert "pathToInternet(" in canvas.text
+    assert '"topology-link--path"' in canvas.text
+    assert '"topology-device--path"' in canvas.text
+    assert ".topology-link--path" in stylesheet.text
+
+
+def test_topology_canvas_offers_search_and_problem_navigation() -> None:
+    """The map must offer a search, a problem filter and a problem jump."""
+    client = make_client()
+
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
+
+    assert "createFinderControls(" in canvas.text
+    assert "applyFilters(" in canvas.text
+    assert "goToNextProblem(" in canvas.text
+    assert "centerOnDevice(" in canvas.text
+    assert ".topology-finder" in stylesheet.text
+    assert ".topology-device--filtered-out" in stylesheet.text
+
+
+def test_wired_links_carry_capacity_paced_dots() -> None:
+    """Wired links must animate dots whose pace comes from link capacity."""
+    client = make_client()
+
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
+
+    assert "syncFlowDots(" in canvas.text
+    assert '"--flow-duration"' in canvas.text
+    assert "animateMotion" in canvas.text
+    assert ".topology-link__dot" in stylesheet.text
+    assert ".topology-link--dots" in stylesheet.text
+    assert "prefers-reduced-motion: reduce" in canvas.text

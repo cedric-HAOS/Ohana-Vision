@@ -1539,3 +1539,259 @@
     color: var(--status-unknown, #7f93a8);
     background: var(--status-unknown, #7f93a8);
 }
+
+/* Icon nodes — equipment drawn as an icon tile with its label below. */
+.topology-device.topology-device--icon-node .topology-device__card {
+    fill: transparent;
+    stroke: none;
+    filter: none;
+    transform: none;
+}
+
+.topology-device__tile {
+    fill: color-mix(
+        in srgb,
+        var(--device-accent) 10%,
+        rgb(14 22 40 / 97%)
+    );
+    stroke: color-mix(
+        in srgb,
+        var(--device-health) 78%,
+        var(--border)
+    );
+    stroke-width: 2;
+    pointer-events: none;
+    transition:
+        stroke 160ms ease,
+        stroke-width 160ms ease,
+        fill 160ms ease;
+}
+
+.topology-device:hover .topology-device__tile,
+.topology-device:focus-visible .topology-device__tile {
+    stroke: var(--accent-hover);
+    stroke-width: 3;
+}
+
+.topology-device--connected .topology-device__tile,
+.topology-device--path .topology-device__tile {
+    stroke-width: 3;
+}
+
+.topology-device--path .topology-device__tile {
+    stroke: var(--accent-hover);
+}
+
+.topology-device--selected .topology-device__tile {
+    stroke: var(--accent-hover);
+    stroke-width: 4;
+    fill: color-mix(
+        in srgb,
+        var(--accent-hover) 18%,
+        rgb(14 22 40 / 97%)
+    );
+}
+
+.topology-device--icon-node .topology-device__official-icon {
+    width: var(--topology-icon-size, 30px);
+    height: var(--topology-icon-size, 30px);
+    mask-size: calc(var(--topology-icon-size, 30px) * 0.86);
+    -webkit-mask-size: calc(var(--topology-icon-size, 30px) * 0.86);
+}
+
+.topology-device--icon-node .topology-device__label,
+.topology-device--icon-node .topology-device__label--long,
+.topology-device--icon-node .topology-device__label--very-long {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.topology-device--icon-node.topology-device--compact
+.topology-device__label,
+.topology-device--icon-node.topology-device--compact
+.topology-device__label--long,
+.topology-device--icon-node.topology-device--compact
+.topology-device__label--very-long {
+    font-size: 13px;
+}
+
+.topology-device--icon-node .topology-device__health-background {
+    fill: rgb(10 17 31 / 96%);
+    stroke: var(--device-health);
+    stroke-width: 2;
+}
+
+.topology-device--icon-node .topology-device__health-label {
+    dominant-baseline: central;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0;
+    text-anchor: middle;
+}
+
+.topology-device--icon-node.topology-device--health-healthy
+.topology-device__health {
+    display: none;
+}
+
+/* Cluster badge folding the radio devices of one hub. */
+.topology-device__cluster {
+    cursor: pointer;
+    outline: none;
+}
+
+.topology-device__cluster-background {
+    fill: rgb(14 30 48 / 96%);
+    stroke: color-mix(in srgb, var(--accent) 60%, transparent);
+    stroke-width: 1.2;
+    transition:
+        fill 160ms ease,
+        stroke 160ms ease;
+}
+
+.topology-device__cluster--collapsed
+.topology-device__cluster-background {
+    fill: color-mix(in srgb, var(--accent) 24%, rgb(14 30 48));
+}
+
+.topology-device__cluster:hover .topology-device__cluster-background,
+.topology-device__cluster:focus-visible
+.topology-device__cluster-background {
+    stroke: var(--accent-hover);
+}
+
+.topology-device__cluster-label {
+    dominant-baseline: central;
+    fill: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+/* Semantic zoom — drop radio labels while they cannot be read. */
+.topology-canvas--far .topology-device--compact .topology-device__label {
+    display: none;
+}
+
+/* Quiet radio links at rest; focus and path bring them back. */
+.topology-link--visual-wifi:not(.topology-link--focused)
+.topology-link__path,
+.topology-link--visual-zwave:not(.topology-link--focused)
+.topology-link__path,
+.topology-link--visual-wifi:not(.topology-link--focused)
+.topology-link__glow,
+.topology-link--visual-zwave:not(.topology-link--focused)
+.topology-link__glow {
+    stroke-opacity: 0.5;
+}
+
+.topology-link--path .topology-link__path {
+    stroke-width: calc(var(--link-width) + 2.5);
+}
+
+.topology-link--path .topology-link__glow {
+    opacity: 1;
+}
+
+/* Search and problem filters. */
+.topology-device--filtered-out {
+    opacity: 0.16 !important;
+}
+
+.topology-link--filtered-out {
+    opacity: 0.08 !important;
+}
+
+.topology-finder {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.topology-finder__search {
+    flex: 1 1 10rem;
+    min-width: 0;
+    height: 2.2rem;
+    padding-inline: 0.7rem;
+    border: 1px solid rgb(71 87 124 / 75%);
+    border-radius: 10px;
+    color: var(--text);
+    background: rgb(12 20 36 / 88%);
+    font: inherit;
+    font-size: 0.8rem;
+}
+
+.topology-finder__search::placeholder {
+    color: var(--text-muted);
+}
+
+.topology-finder__search:focus-visible,
+.topology-finder__button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.topology-finder__button {
+    height: 2.2rem;
+    padding-inline: 0.7rem;
+    border: 1px solid rgb(71 87 124 / 75%);
+    border-radius: 10px;
+    color: var(--text);
+    background: rgb(12 20 36 / 88%);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+.topology-finder__button:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.topology-finder__button--active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, rgb(12 20 36));
+}
+
+.topology-finder__button--alert {
+    border-color: var(--degraded);
+    color: var(--degraded);
+}
+
+.topology-finder__button:disabled {
+    cursor: default;
+    color: var(--text-muted);
+}
+
+/* Animated dots on wired links — speed follows link capacity. */
+.topology-link--dots .topology-link__flow {
+    display: none;
+}
+
+.topology-link--dots .topology-link__path {
+    stroke-opacity: 0.55;
+}
+
+.topology-link--dots.topology-link--focused .topology-link__path {
+    stroke-opacity: 1;
+}
+
+.topology-link__dot {
+    fill: rgb(255 255 255 / 96%);
+    stroke: var(--link-color);
+    stroke-width: 1.6;
+    pointer-events: none;
+}
+
+.topology-link--path .topology-link__dot {
+    r: 7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .topology-link__dot {
+        display: none;
+    }
+}

@@ -17,6 +17,45 @@ class TopologyCanvas {
 
     static DEVICE_LABEL_MIN_FONT_SIZE = 13;
 
+    /**
+     * Icon-node geometry. Equipment is drawn as an icon tile with its
+     * label underneath; the card is only an invisible hit area.
+     */
+    static ICON_NODE_REGULAR = {
+        width: 124,
+        height: 108,
+        tile: 58,
+        iconSize: 34,
+        labelY: 90,
+        labelMaxWidth: 116,
+    };
+
+    static ICON_NODE_COMPACT = {
+        width: 96,
+        height: 88,
+        tile: 46,
+        iconSize: 28,
+        labelY: 70,
+        labelMaxWidth: 90,
+    };
+
+    static ICON_NODE_TILE_TOP = 4;
+
+    static CLUSTER_HEIGHT = 26;
+
+    static CLUSTER_MIN_CHILDREN = 3;
+
+    /** Free space kept between two nodes when packing the layout. */
+    static LAYOUT_PACKING_GAP = 64;
+
+    static LAYOUT_MIN_SCALE = 0.4;
+
+    /** Layouts packed tighter than the nodes allow are spread out. */
+    static LAYOUT_MAX_SCALE = 1.6;
+
+    /** Below this px/unit scale, compact node labels are hidden. */
+    static FAR_LABEL_SCALE = 0.6;
+
     static MIN_ZOOM = 0.55;
 
     static MAX_ZOOM = 3;
@@ -72,9 +111,18 @@ class TopologyCanvas {
             wifi: false,
             zwave: false,
         };
-        this.toolsPanelCollapsed = Boolean(
-            window.matchMedia?.("(max-width: 1199px)").matches,
-        );
+        this.positions = {};
+        this.radioHubOf = new Map();
+        this.hubChildren = new Map();
+        this.collapsedHubs = new Set();
+        this.searchQuery = "";
+        this.onlyProblems = false;
+        this.problemCursor = -1;
+        this.problemButton = null;
+        this.farLabels = false;
+        // The reading help stays folded until requested: it used to
+        // cover the left of the map on wide screens.
+        this.toolsPanelCollapsed = true;
         this.resizeObserver = new ResizeObserver(() => {
             if (!this.svg || !this.viewBox) {
                 return;
@@ -100,6 +148,10 @@ class TopologyCanvas {
                 topology.devices ?? [],
                 topology.links ?? [],
             );
+        this.createRadioHubIndex(
+            topology.devices ?? [],
+            topology.links ?? [],
+        );
         this.layout = this.selectLayout(
             topology.layouts ?? [],
         );
@@ -114,6 +166,10 @@ class TopologyCanvas {
         this.updateLayoutLabel();
         this.hideError?.();
 
+        this.positions = this.packPositions(
+            this.layout.positions ?? {},
+        );
+
         const svg = this.createSvg(this.layout);
 
         this.svg = svg;
@@ -121,7 +177,7 @@ class TopologyCanvas {
         this.attachNavigationEvents(svg);
         this.applyViewBox();
 
-        const positions = this.layout.positions ?? {};
+        const positions = this.positions;
 
         this.renderLinks(
             svg,
@@ -144,6 +200,8 @@ class TopologyCanvas {
         window.requestAnimationFrame(() => {
             this.fitVisibleDeviceLabels(svg);
             this.fitContentToViewport();
+            this.syncFlowDots();
+            this.applyFilters();
 
             if (this.selectedDeviceId) {
                 this.setSelectedDevice(
@@ -151,6 +209,121 @@ class TopologyCanvas {
                 );
             }
         });
+    }
+
+    /**
+     * Tighten the layout around the icon nodes.
+     *
+     * Stored positions were designed for large cards. A horizontal and
+     * a vertical scale are searched so that every node stays apart by
+     * the packing gap and the fitted map shows the largest icons for
+     * the proportions of the available area.
+     */
+    packPositions(source) {
+        const entries = Object.entries(source);
+
+        if (entries.length < 2) {
+            return {...source};
+        }
+
+        const dimensions = entries.map(([deviceId]) => (
+            this.deviceDimensions(deviceId)
+        ));
+        const gap = TopologyCanvas.LAYOUT_PACKING_GAP;
+
+        const fits = (scaleX, scaleY) => {
+            for (let first = 0; first < entries.length; first += 1) {
+                for (
+                    let second = first + 1;
+                    second < entries.length;
+                    second += 1
+                ) {
+                    const deltaX = Math.abs(
+                        entries[first][1].x
+                        - entries[second][1].x,
+                    ) * scaleX;
+                    const deltaY = Math.abs(
+                        entries[first][1].y
+                        - entries[second][1].y,
+                    ) * scaleY;
+                    const separatedX = deltaX >= (
+                        dimensions[first].width
+                        + dimensions[second].width
+                    ) / 2 + gap;
+                    const separatedY = deltaY >= (
+                        dimensions[first].height
+                        + dimensions[second].height
+                    ) / 2 + gap;
+
+                    if (!separatedX && !separatedY) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        };
+
+        const xs = entries.map(([, position]) => position.x);
+        const ys = entries.map(([, position]) => position.y);
+        const spanX = Math.max(...xs) - Math.min(...xs);
+        const spanY = Math.max(...ys) - Math.min(...ys);
+        const nodeWidth = Math.max(
+            ...dimensions.map((item) => item.width),
+        );
+        const nodeHeight = Math.max(
+            ...dimensions.map((item) => item.height),
+        );
+        const area = this.container.getBoundingClientRect();
+        const areaWidth = area.width > 0 ? area.width : 1200;
+        const areaHeight = area.height > 0 ? area.height : 675;
+        const padding = 220;
+
+        // Size of one SVG unit once the content is fitted.
+        const fittedScale = (scaleX, scaleY) => Math.min(
+            areaWidth / (spanX * scaleX + nodeWidth + padding),
+            areaHeight / (spanY * scaleY + nodeHeight + padding),
+        );
+
+        const steps = [];
+
+        for (
+            let value = TopologyCanvas.LAYOUT_MIN_SCALE;
+            value <= TopologyCanvas.LAYOUT_MAX_SCALE + 1e-9;
+            value += 0.05
+        ) {
+            steps.push(value);
+        }
+
+        let best = null;
+
+        for (const scaleX of steps) {
+            for (const scaleY of steps) {
+                if (!fits(scaleX, scaleY)) {
+                    continue;
+                }
+
+                const score = fittedScale(scaleX, scaleY);
+
+                if (!best || score > best.score) {
+                    best = {scaleX, scaleY, score};
+                }
+            }
+        }
+
+        const scaleX = best ? best.scaleX : 1;
+        const scaleY = best ? best.scaleY : 1;
+
+        return Object.fromEntries(
+            entries.map(([deviceId, position]) => [
+                deviceId,
+                {
+                    ...position,
+                    x: position.x * scaleX,
+                    y: position.y * scaleY,
+                },
+            ]),
+        );
     }
 
     /**
@@ -202,6 +375,8 @@ class TopologyCanvas {
                 this.linkHealth(link),
             );
         }
+
+        this.applyFilters();
     }
 
     updateDeviceStatus(group, device) {
@@ -243,7 +418,7 @@ class TopologyCanvas {
             if (healthLabel) {
                 healthLabel.textContent = this.healthShortLabel(
                     health,
-                    compact,
+                    true,
                 );
             }
         }
@@ -256,6 +431,7 @@ class TopologyCanvas {
             presenceIndicator = this.createPresenceIndicator(
                 presence,
                 compact,
+                device,
             );
             group.append(presenceIndicator);
         } else if (!presence && presenceIndicator) {
@@ -347,6 +523,8 @@ class TopologyCanvas {
         if (radioControls) {
             header.append(radioControls);
         }
+
+        header.append(this.createFinderControls());
 
         toggle.className = "topology-tools-panel__toggle";
         toggle.type = "button";
@@ -526,6 +704,260 @@ class TopologyCanvas {
         return controls;
     }
 
+    /**
+     * Search box, "problems only" filter and "go to problem" button.
+     */
+    createFinderControls() {
+        const finder = document.createElement("div");
+        const search = document.createElement("input");
+        const filter = document.createElement("button");
+        const problem = document.createElement("button");
+
+        finder.className = "topology-finder";
+
+        search.className = "topology-finder__search";
+        search.type = "search";
+        search.placeholder = "Rechercher un équipement";
+        search.autocomplete = "off";
+        search.value = this.searchQuery;
+        search.setAttribute(
+            "aria-label",
+            "Rechercher un équipement sur la carte",
+        );
+        search.addEventListener("input", () => {
+            this.searchQuery = search.value;
+            this.applyFilters();
+        });
+        search.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") {
+                return;
+            }
+
+            event.preventDefault();
+
+            const [first] = this.matchingDeviceIds();
+
+            if (first) {
+                this.selectDevice(first);
+                this.centerOnDevice(first);
+            }
+        });
+
+        filter.className = "topology-finder__button";
+        filter.type = "button";
+        filter.textContent = "Dégradés seulement";
+        filter.setAttribute(
+            "aria-pressed",
+            String(this.onlyProblems),
+        );
+        filter.classList.toggle(
+            "topology-finder__button--active",
+            this.onlyProblems,
+        );
+        filter.addEventListener("click", () => {
+            this.onlyProblems = !this.onlyProblems;
+            filter.setAttribute(
+                "aria-pressed",
+                String(this.onlyProblems),
+            );
+            filter.classList.toggle(
+                "topology-finder__button--active",
+                this.onlyProblems,
+            );
+            this.applyFilters();
+        });
+
+        problem.className =
+            "topology-finder__button topology-finder__button--problem";
+        problem.type = "button";
+        problem.addEventListener("click", () => {
+            this.goToNextProblem();
+        });
+        this.problemButton = problem;
+        this.updateProblemButton();
+
+        finder.append(search, filter, problem);
+
+        return finder;
+    }
+
+    deviceProblemRank(device) {
+        const health = this.deviceStatus(device);
+
+        if (health === "unhealthy") {
+            return 0;
+        }
+
+        if (health === "degraded") {
+            return 1;
+        }
+
+        if (this.devicePresenceStatus(device) === "absent") {
+            return 2;
+        }
+
+        return null;
+    }
+
+    problemDeviceIds() {
+        return (this.topology?.devices ?? [])
+            .map((device) => ({
+                deviceId: device.device_id,
+                rank: this.deviceProblemRank(device),
+            }))
+            .filter(({rank}) => rank !== null)
+            .sort((first, second) => first.rank - second.rank)
+            .map(({deviceId}) => deviceId);
+    }
+
+    matchingDeviceIds() {
+        const query = this.searchQuery
+            .trim()
+            .toLocaleLowerCase("fr");
+
+        return (this.topology?.devices ?? [])
+            .filter((device) => {
+                if (this.isDeviceHidden(device)) {
+                    return false;
+                }
+
+                if (!query) {
+                    return true;
+                }
+
+                return [
+                    device.label,
+                    device.device_id,
+                    device.address,
+                    device.node_id,
+                    this.formatKind(device.kind),
+                ].some((value) => (
+                    String(value ?? "")
+                        .toLocaleLowerCase("fr")
+                        .includes(query)
+                ));
+            })
+            .map((device) => device.device_id);
+    }
+
+    /**
+     * Dim every device and link that the search or the problem filter
+     * leaves out.
+     */
+    applyFilters() {
+        if (!this.svg || !this.topology) {
+            this.updateProblemButton();
+            return;
+        }
+
+        const active = Boolean(
+            this.searchQuery.trim() || this.onlyProblems,
+        );
+        const matches = new Set(this.matchingDeviceIds());
+        const problems = new Set(this.problemDeviceIds());
+        const kept = new Set(
+            [...matches].filter((deviceId) => (
+                !this.onlyProblems || problems.has(deviceId)
+            )),
+        );
+
+        this.svg.classList.toggle(
+            "topology-canvas--filtering",
+            active,
+        );
+
+        for (const group of this.svg.querySelectorAll(
+            ".topology-device",
+        )) {
+            group.classList.toggle(
+                "topology-device--filtered-out",
+                active && !kept.has(group.dataset.deviceId),
+            );
+        }
+
+        for (const group of this.svg.querySelectorAll(
+            ".topology-link",
+        )) {
+            group.classList.toggle(
+                "topology-link--filtered-out",
+                active
+                    && !(
+                        kept.has(group.dataset.sourceDeviceId)
+                        && kept.has(group.dataset.targetDeviceId)
+                    ),
+            );
+        }
+
+        this.updateProblemButton();
+    }
+
+    updateProblemButton() {
+        if (!this.problemButton) {
+            return;
+        }
+
+        const count = this.problemDeviceIds().length;
+
+        this.problemButton.disabled = count === 0;
+        this.problemButton.textContent = count === 0
+            ? "Aucune anomalie"
+            : `${count} anomalie${count > 1 ? "s" : ""} · Aller au problème`;
+        this.problemButton.classList.toggle(
+            "topology-finder__button--alert",
+            count > 0,
+        );
+    }
+
+    goToNextProblem() {
+        const problems = this.problemDeviceIds().filter(
+            (deviceId) => !this.isDeviceHidden(deviceId),
+        );
+
+        if (problems.length === 0) {
+            return;
+        }
+
+        this.problemCursor =
+            (this.problemCursor + 1) % problems.length;
+
+        const deviceId = problems[this.problemCursor];
+
+        this.selectDevice(deviceId);
+        this.centerOnDevice(deviceId);
+    }
+
+    /**
+     * Pan to a device, zooming in when the map is too small to read.
+     */
+    centerOnDevice(deviceId, minimumScale = 0.9) {
+        const position = this.positions?.[deviceId];
+
+        if (!position || !this.svg || !this.viewBox) {
+            return;
+        }
+
+        const bounds = this.svg.getBoundingClientRect();
+
+        if (bounds.width <= 0 || bounds.height <= 0) {
+            return;
+        }
+
+        const scale = Math.max(
+            this.currentScale(),
+            minimumScale,
+        );
+        const width = bounds.width / scale;
+        const height = bounds.height / scale;
+
+        this.viewBox = {
+            x: position.x - width / 2,
+            y: position.y - height / 2,
+            width,
+            height,
+        };
+        this.applyViewBox();
+    }
+
     toggleRadioGroup(kind) {
         this.collapsedRadioGroups[kind] =
             !this.collapsedRadioGroups[kind];
@@ -687,28 +1119,122 @@ class TopologyCanvas {
 
     isDeviceHidden(device) {
         const groupKind = this.radioGroupKind(device);
+        const deviceId = typeof device === "string"
+            ? device
+            : device?.device_id;
+        const hubId = this.radioHubOf.get(deviceId);
 
         return Boolean(
-            groupKind
-            && this.collapsedRadioGroups[groupKind],
+            (
+                groupKind
+                && this.collapsedRadioGroups[groupKind]
+            )
+            || (hubId && this.collapsedHubs.has(hubId)),
         );
     }
 
-    deviceDimensions(device) {
-        if (this.isCompactDevice(device)) {
-            return {
-                width: TopologyCanvas.COMPACT_DEVICE_WIDTH,
-                height: TopologyCanvas.COMPACT_DEVICE_HEIGHT,
-                labelMaxWidth:
-                    TopologyCanvas.COMPACT_DEVICE_LABEL_MAX_WIDTH,
-            };
+    /**
+     * Index the structural device each radio device hangs from.
+     *
+     * A hub that serves enough radio devices gets a cluster badge that
+     * folds or unfolds its whole group.
+     */
+    createRadioHubIndex(devices, links) {
+        this.radioHubOf = new Map();
+        this.hubChildren = new Map();
+
+        for (const link of links) {
+            const sourceRadio = this.radioDeviceKinds.has(
+                link.source_device_id,
+            );
+            const targetRadio = this.radioDeviceKinds.has(
+                link.target_device_id,
+            );
+
+            if (sourceRadio === targetRadio) {
+                continue;
+            }
+
+            const hubId = sourceRadio
+                ? link.target_device_id
+                : link.source_device_id;
+            const childId = sourceRadio
+                ? link.source_device_id
+                : link.target_device_id;
+
+            if (this.radioHubOf.has(childId)) {
+                continue;
+            }
+
+            this.radioHubOf.set(childId, hubId);
+
+            if (!this.hubChildren.has(hubId)) {
+                this.hubChildren.set(hubId, []);
+            }
+
+            this.hubChildren.get(hubId).push(childId);
         }
 
+        for (const [hubId, children] of [
+            ...this.hubChildren.entries(),
+        ]) {
+            if (
+                children.length
+                < TopologyCanvas.CLUSTER_MIN_CHILDREN
+            ) {
+                this.hubChildren.delete(hubId);
+
+                for (const childId of children) {
+                    this.radioHubOf.delete(childId);
+                }
+            }
+        }
+
+        for (const hubId of [...this.collapsedHubs]) {
+            if (!this.hubChildren.has(hubId)) {
+                this.collapsedHubs.delete(hubId);
+            }
+        }
+    }
+
+    isClusterHub(device) {
+        const deviceId = typeof device === "string"
+            ? device
+            : device?.device_id;
+
+        return this.hubChildren.has(deviceId);
+    }
+
+    /**
+     * Geometry of one icon node, in node-local coordinates.
+     */
+    nodeGeometry(device) {
+        const base = this.isCompactDevice(device)
+            ? TopologyCanvas.ICON_NODE_COMPACT
+            : TopologyCanvas.ICON_NODE_REGULAR;
+        const extra = this.isClusterHub(device)
+            ? TopologyCanvas.CLUSTER_HEIGHT
+            : 0;
+        const tileTop = TopologyCanvas.ICON_NODE_TILE_TOP;
+
         return {
-            width: TopologyCanvas.DEVICE_WIDTH,
-            height: TopologyCanvas.DEVICE_HEIGHT,
-            labelMaxWidth:
-                TopologyCanvas.DEVICE_LABEL_MAX_WIDTH,
+            ...base,
+            height: base.height + extra,
+            tileX: (base.width - base.tile) / 2,
+            tileY: tileTop,
+            centerX: base.width / 2,
+            centerY: tileTop + base.tile / 2,
+            clusterY: base.labelY + 14,
+        };
+    }
+
+    deviceDimensions(device) {
+        const geometry = this.nodeGeometry(device);
+
+        return {
+            width: geometry.width,
+            height: geometry.height,
+            labelMaxWidth: geometry.labelMaxWidth,
         };
     }
 
@@ -758,6 +1284,49 @@ class TopologyCanvas {
             "viewBox",
             `${x} ${y} ${width} ${height}`,
         );
+        this.updateSemanticZoom();
+    }
+
+    /**
+     * Current on-screen size of one SVG unit, in pixels.
+     */
+    currentScale() {
+        if (!this.svg || !this.viewBox) {
+            return 1;
+        }
+
+        const bounds = this.svg.getBoundingClientRect();
+
+        if (bounds.width <= 0 || bounds.height <= 0) {
+            return 1;
+        }
+
+        return Math.min(
+            bounds.width / this.viewBox.width,
+            bounds.height / this.viewBox.height,
+        );
+    }
+
+    /**
+     * Hide the labels of radio devices while they would be too small
+     * to read. Icons, status badges and cluster badges stay visible.
+     */
+    updateSemanticZoom() {
+        if (!this.svg) {
+            return;
+        }
+
+        const far = this.currentScale()
+            < TopologyCanvas.FAR_LABEL_SCALE;
+
+        if (far !== this.farLabels) {
+            this.farLabels = far;
+        }
+
+        this.svg.classList.toggle(
+            "topology-canvas--far",
+            far,
+        );
     }
 
     contentBounds() {
@@ -766,7 +1335,7 @@ class TopologyCanvas {
         }
 
         const positions = Object.entries(
-            this.layout.positions ?? {},
+            this.positions ?? {},
         ).filter(([deviceId]) => (
             !this.isDeviceHidden(deviceId)
         ));
@@ -2056,6 +2625,12 @@ class TopologyCanvas {
 
         path.classList.add("topology-link__path");
         path.setAttribute("d", coordinates.path);
+        path.setAttribute(
+            "id",
+            `topology-link-path-${order}-${
+                String(link.link_id).replace(/[^a-zA-Z0-9_-]/g, "-")
+            }`,
+        );
         this.applyLinkDirection(path, link.direction);
 
         const flow = this.createSvgElement("path");
@@ -2072,6 +2647,110 @@ class TopologyCanvas {
         return group;
     }
 
+
+    /**
+     * Send dots along every wired link.
+     *
+     * The dots stay a capacity signal, never measured traffic: their
+     * speed comes from the same `--flow-duration` token as the legacy
+     * dashed flow (one lap of 300 units), so a 10 Gb link runs faster
+     * than a 1 Gb one. Bidirectional links send dots both ways.
+     */
+    syncFlowDots() {
+        if (!this.svg) {
+            return;
+        }
+
+        const reduceMotion = Boolean(
+            window.matchMedia?.(
+                "(prefers-reduced-motion: reduce)",
+            ).matches,
+        );
+
+        for (const group of this.svg.querySelectorAll(
+            ".topology-link--flow-overlay",
+        )) {
+            for (const dot of group.querySelectorAll(
+                ".topology-link__dot",
+            )) {
+                dot.remove();
+            }
+
+            group.classList.remove("topology-link--dots");
+
+            const path = group.querySelector(
+                ".topology-link__path",
+            );
+
+            if (
+                reduceMotion
+                || !path?.id
+                || typeof path.getTotalLength !== "function"
+            ) {
+                continue;
+            }
+
+            let length;
+
+            try {
+                length = path.getTotalLength();
+            } catch {
+                continue;
+            }
+
+            if (!(length > 0)) {
+                continue;
+            }
+
+            const lap = Number.parseFloat(
+                window.getComputedStyle(group)
+                    .getPropertyValue("--flow-duration"),
+            ) || 3.2;
+            const duration = Math.min(
+                16,
+                Math.max(1.2, length * lap / 300),
+            );
+            const count = Math.max(
+                1,
+                Math.min(6, Math.round(length / 110)),
+            );
+            const bidirectional = group.classList.contains(
+                "topology-link--direction-bidirectional",
+            );
+
+            for (let index = 0; index < count; index += 1) {
+                const dot = this.createSvgElement("circle");
+                const motion = this.createSvgElement(
+                    "animateMotion",
+                );
+                const reference = this.createSvgElement("mpath");
+                const backwards = bidirectional && index % 2 === 1;
+
+                dot.classList.add("topology-link__dot");
+                dot.setAttribute("r", 5.5);
+
+                motion.setAttribute("dur", `${duration}s`);
+                motion.setAttribute(
+                    "begin",
+                    `${-(index * duration / count)}s`,
+                );
+                motion.setAttribute("repeatCount", "indefinite");
+
+                if (backwards) {
+                    motion.setAttribute("keyPoints", "1;0");
+                    motion.setAttribute("keyTimes", "0;1");
+                    motion.setAttribute("calcMode", "linear");
+                }
+
+                reference.setAttribute("href", `#${path.id}`);
+                motion.append(reference);
+                dot.append(motion);
+                group.append(dot);
+            }
+
+            group.classList.add("topology-link--dots");
+        }
+    }
 
     linkUsesFlowOverlay(visualKind) {
         return !new Set([
@@ -2587,62 +3266,63 @@ class TopologyCanvas {
             ].filter(Boolean).join(", "),
         );
 
+        const geometry = this.nodeGeometry(device);
         const title = this.createDeviceTitle(
             device,
             health,
             presence,
         );
-        const halo = this.createDeviceHalo(
-            width,
-            height,
-        );
+        const halo = this.createIconNodeHalo(geometry);
         const card = this.createDeviceCard(
             width,
             height,
         );
-        const iconBackground =
-            this.createIconBackground(compact);
+        const tile = this.createIconNodeTile(geometry);
         const icon = this.createDeviceIcon(
             device.kind,
             compact,
+            geometry,
         );
-        const kind = this.createDeviceKind(device.kind);
         const label = this.createDeviceLabel(
             device.label,
             compact,
+            geometry,
         );
-        const detail = this.createDeviceDetail(device);
         const healthIndicator =
             this.createHealthIndicator(
                 health,
                 compact,
+                geometry,
             );
         const presenceIndicator =
             this.createPresenceIndicator(
                 presence,
                 compact,
+                device,
             );
 
-        if (compact) {
-            detail.classList.add(
-                "topology-device__detail--hidden",
-            );
-        }
+        group.classList.add("topology-device--icon-node");
+        card.classList.add("topology-device__hit-area");
+        card.removeAttribute("filter");
 
         group.append(
             title,
             halo,
             card,
-            iconBackground,
+            tile,
             icon,
-            kind,
             label,
-            detail,
             healthIndicator,
             ...(presenceIndicator
                 ? [presenceIndicator]
                 : []),
         );
+
+        if (this.isClusterHub(device)) {
+            group.append(
+                this.createClusterBadge(device, geometry),
+            );
+        }
         group.addEventListener("click", (event) => {
             event.stopPropagation();
             this.selectDevice(device.device_id);
@@ -2751,10 +3431,18 @@ class TopologyCanvas {
         ];
     }
 
-    createPresenceIndicator(status, compact = false) {
+    createPresenceIndicator(
+        status,
+        compact = false,
+        device = null,
+    ) {
         if (!status) {
             return null;
         }
+
+        const geometry = device
+            ? this.nodeGeometry(device)
+            : null;
 
         const normalized =
             this.normalizePresenceStatus(status);
@@ -2766,9 +3454,12 @@ class TopologyCanvas {
         );
         group.setAttribute(
             "transform",
-            compact
-                ? "translate(106 21)"
-                : "translate(198 25)",
+            geometry
+                ? `translate(${geometry.tileX + geometry.tile - 3} `
+                    + `${geometry.tileY + geometry.tile - 3})`
+                : compact
+                    ? "translate(106 21)"
+                    : "translate(198 25)",
         );
         group.setAttribute("role", "img");
         group.setAttribute(
@@ -2805,6 +3496,151 @@ class TopologyCanvas {
         );
 
         return group;
+    }
+
+    createIconNodeHalo(geometry) {
+        const halo = this.createSvgElement("rect");
+
+        halo.classList.add("topology-device__halo");
+        halo.setAttribute("x", geometry.tileX - 7);
+        halo.setAttribute("y", geometry.tileY - 7);
+        halo.setAttribute("width", geometry.tile + 14);
+        halo.setAttribute("height", geometry.tile + 14);
+        halo.setAttribute("rx", 22);
+        halo.setAttribute("ry", 22);
+
+        return halo;
+    }
+
+    createIconNodeTile(geometry) {
+        const tile = this.createSvgElement("rect");
+
+        tile.classList.add("topology-device__tile");
+        tile.setAttribute("x", geometry.tileX);
+        tile.setAttribute("y", geometry.tileY);
+        tile.setAttribute("width", geometry.tile);
+        tile.setAttribute("height", geometry.tile);
+        tile.setAttribute("rx", 16);
+        tile.setAttribute("ry", 16);
+
+        return tile;
+    }
+
+    /**
+     * Badge under a hub that folds or unfolds its radio devices.
+     */
+    createClusterBadge(device, geometry) {
+        const children = this.hubChildren.get(
+            device.device_id,
+        ) ?? [];
+        const collapsed = this.collapsedHubs.has(
+            device.device_id,
+        );
+        const counts = new Map();
+
+        for (const childId of children) {
+            const kind = this.radioDeviceKinds.get(childId);
+
+            counts.set(kind, (counts.get(kind) ?? 0) + 1);
+        }
+
+        const names = {
+            wifi: "Wi-Fi",
+            zwave: "Z-Wave",
+        };
+        const summary = [...counts.entries()]
+            .map(([kind, count]) => (
+                `${count} ${names[kind] ?? kind}`
+            ))
+            .join(" · ");
+        const text = `${collapsed ? "▸" : "▾"} ${summary}`;
+        const width = Math.max(
+            64,
+            Array.from(text).length * 7.4 + 18,
+        );
+        const group = this.createSvgElement("g");
+        const background = this.createSvgElement("rect");
+        const label = this.createSvgElement("text");
+        const title = this.createSvgElement("title");
+
+        group.classList.add("topology-device__cluster");
+        group.classList.toggle(
+            "topology-device__cluster--collapsed",
+            collapsed,
+        );
+        group.setAttribute("role", "button");
+        group.setAttribute("tabindex", "0");
+        group.setAttribute(
+            "aria-label",
+            collapsed
+                ? `Déplier ${summary}`
+                : `Replier ${summary}`,
+        );
+        group.setAttribute(
+            "transform",
+            `translate(${geometry.centerX - width / 2} `
+            + `${geometry.clusterY})`,
+        );
+
+        title.textContent = collapsed
+            ? `Déplier ${summary}`
+            : `Replier ${summary}`;
+
+        background.classList.add(
+            "topology-device__cluster-background",
+        );
+        background.setAttribute("width", width);
+        background.setAttribute("height", 20);
+        background.setAttribute("rx", 10);
+
+        label.classList.add("topology-device__cluster-label");
+        label.setAttribute("x", width / 2);
+        label.setAttribute("y", 10);
+        label.setAttribute("text-anchor", "middle");
+        label.textContent = text;
+
+        group.append(title, background, label);
+
+        const toggle = (event) => {
+            event.stopPropagation();
+            this.toggleHub(device.device_id);
+        };
+
+        group.addEventListener("click", toggle);
+        group.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                toggle(event);
+            }
+        });
+        group.addEventListener("pointerdown", (event) => {
+            event.stopPropagation();
+        });
+
+        return group;
+    }
+
+    toggleHub(hubId) {
+        if (this.collapsedHubs.has(hubId)) {
+            this.collapsedHubs.delete(hubId);
+        } else {
+            this.collapsedHubs.add(hubId);
+        }
+
+        if (
+            this.selectedDeviceId
+            && this.isDeviceHidden(this.selectedDeviceId)
+        ) {
+            this.selectedDeviceId = null;
+        }
+
+        if (this.topology) {
+            this.render(
+                this.topology,
+                this.deviceHealth,
+                this.devicePresence,
+            );
+        }
     }
 
     createDeviceHalo(width, height) {
@@ -2863,7 +3699,7 @@ class TopologyCanvas {
         return text;
     }
 
-    createDeviceLabel(label, compact = false) {
+    createDeviceLabel(label, compact = false, geometry = null) {
         const text = this.createSvgElement("text");
         const normalizedLabel = String(label ?? "");
         const labelLength = Array.from(
@@ -2884,11 +3720,20 @@ class TopologyCanvas {
             );
         }
 
-        text.setAttribute("x", compact ? 62 : 78);
-        text.setAttribute("y", compact ? 80 : 58);
-
-        if (compact) {
+        if (geometry) {
+            text.setAttribute("x", geometry.centerX);
+            text.setAttribute("y", geometry.labelY);
             text.setAttribute("text-anchor", "middle");
+            text.dataset.maxWidth = String(
+                geometry.labelMaxWidth,
+            );
+        } else {
+            text.setAttribute("x", compact ? 62 : 78);
+            text.setAttribute("y", compact ? 80 : 58);
+
+            if (compact) {
+                text.setAttribute("text-anchor", "middle");
+            }
         }
         text.dataset.fullLabel = normalizedLabel;
         text.dataset.compact = String(compact);
@@ -2910,9 +3755,12 @@ class TopologyCanvas {
             ?? text.textContent
             ?? "";
         const maximumWidth =
-            text.dataset.compact === "true"
-                ? TopologyCanvas.COMPACT_DEVICE_LABEL_MAX_WIDTH
-                : TopologyCanvas.DEVICE_LABEL_MAX_WIDTH;
+            Number(text.dataset.maxWidth)
+            || (
+                text.dataset.compact === "true"
+                    ? TopologyCanvas.COMPACT_DEVICE_LABEL_MAX_WIDTH
+                    : TopologyCanvas.DEVICE_LABEL_MAX_WIDTH
+            );
         let measuredWidth;
 
         try {
@@ -3077,7 +3925,56 @@ class TopologyCanvas {
         ];
     }
 
-    createHealthIndicator(status, compact = false) {
+    /**
+     * Round status badge pinned on the top-right corner of an icon tile.
+     */
+    createIconNodeHealthBadge(status, geometry) {
+        const normalized =
+            this.normalizeHealthStatus(status);
+        const group = this.createSvgElement("g");
+        const background = this.createSvgElement("circle");
+        const label = this.createSvgElement("text");
+
+        group.classList.add(
+            "topology-device__health",
+            `topology-device__health--${normalized}`,
+        );
+        group.setAttribute(
+            "transform",
+            `translate(${geometry.tileX + geometry.tile - 3} `
+            + `${geometry.tileY + 3})`,
+        );
+
+        background.classList.add(
+            "topology-device__health-background",
+        );
+        background.setAttribute("r", 9);
+
+        label.classList.add("topology-device__health-label");
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("y", 0.5);
+        label.textContent = this.healthShortLabel(
+            normalized,
+            true,
+        );
+
+        group.append(background, label);
+
+        return group;
+    }
+
+    createHealthIndicator(
+        status,
+        compact = false,
+        geometry = null,
+    ) {
+        if (geometry) {
+            return this.createIconNodeHealthBadge(
+                status,
+                geometry,
+            );
+        }
+
         const normalized =
             this.normalizeHealthStatus(status);
 
@@ -3142,9 +4039,9 @@ class TopologyCanvas {
     healthShortLabel(status, compact = false) {
         if (compact) {
             const compactLabels = {
-                healthy: "OK",
+                healthy: "✓",
                 degraded: "!",
-                unhealthy: "KO",
+                unhealthy: "×",
                 unknown: "?",
             };
 
@@ -3161,20 +4058,28 @@ class TopologyCanvas {
         return labels[status] ?? "N/A";
     }
 
-    createDeviceIcon(kind, compact = false) {
+    createDeviceIcon(kind, compact = false, geometry = null) {
         const foreignObject = this.createSvgElement(
             "foreignObject",
         );
         const icon = document.createElement("span");
         const iconPath = this.deviceIconPath(kind);
+        const size = geometry ? geometry.iconSize : 30;
 
         foreignObject.classList.add(
             "topology-device__icon",
         );
-        foreignObject.setAttribute("x", compact ? 15 : 27);
-        foreignObject.setAttribute("y", compact ? 19 : 33);
-        foreignObject.setAttribute("width", 30);
-        foreignObject.setAttribute("height", 30);
+        foreignObject.setAttribute(
+            "x",
+            geometry ? geometry.centerX - size / 2 : (compact ? 15 : 27),
+        );
+        foreignObject.setAttribute(
+            "y",
+            geometry ? geometry.centerY - size / 2 : (compact ? 19 : 33),
+        );
+        foreignObject.setAttribute("width", size);
+        foreignObject.setAttribute("height", size);
+        icon.style.setProperty("--topology-icon-size", `${size}px`);
         foreignObject.setAttribute(
             "aria-hidden",
             "true",
@@ -3601,12 +4506,25 @@ class TopologyCanvas {
             ".topology-link",
         );
         const connectedDeviceIds = new Set([deviceId]);
+        const path = this.pathToInternet(deviceId);
+
+        for (const pathDeviceId of path.deviceIds) {
+            connectedDeviceIds.add(pathDeviceId);
+        }
 
         for (const link of links) {
+            const onPath = path.linkIds.has(
+                link.dataset.linkId,
+            );
             const connected =
-                link.dataset.sourceDeviceId === deviceId
+                onPath
+                || link.dataset.sourceDeviceId === deviceId
                 || link.dataset.targetDeviceId === deviceId;
 
+            link.classList.toggle(
+                "topology-link--path",
+                onPath,
+            );
             link.classList.toggle(
                 "topology-link--focused",
                 connected,
@@ -3642,6 +4560,11 @@ class TopologyCanvas {
                 connected && !selected,
             );
             device.classList.toggle(
+                "topology-device--path",
+                path.deviceIds.has(device.dataset.deviceId)
+                && !selected,
+            );
+            device.classList.toggle(
                 "topology-device--dimmed",
                 !connected,
             );
@@ -3651,6 +4574,90 @@ class TopologyCanvas {
                 String(selected),
             );
         }
+    }
+
+    /**
+     * Shortest chain of links between a device and the Internet node.
+     */
+    pathToInternet(deviceId) {
+        const empty = {
+            deviceIds: new Set(),
+            linkIds: new Set(),
+        };
+        const links = this.topology?.links ?? [];
+        const target = (this.topology?.devices ?? []).find(
+            (device) => device.kind === "internet",
+        );
+
+        if (!target || !deviceId || !this.deviceIndex.has(deviceId)) {
+            return empty;
+        }
+
+        const adjacency = new Map();
+
+        for (const link of links) {
+            if (
+                this.isDeviceHidden(link.source_device_id)
+                || this.isDeviceHidden(link.target_device_id)
+            ) {
+                continue;
+            }
+
+            for (const [from, to] of [
+                [link.source_device_id, link.target_device_id],
+                [link.target_device_id, link.source_device_id],
+            ]) {
+                if (!adjacency.has(from)) {
+                    adjacency.set(from, []);
+                }
+
+                adjacency.get(from).push({
+                    to,
+                    linkId: link.link_id,
+                });
+            }
+        }
+
+        const previous = new Map([[deviceId, null]]);
+        const queue = [deviceId];
+
+        while (queue.length > 0) {
+            const current = queue.shift();
+
+            if (current === target.device_id) {
+                break;
+            }
+
+            for (const edge of adjacency.get(current) ?? []) {
+                if (!previous.has(edge.to)) {
+                    previous.set(edge.to, {
+                        from: current,
+                        linkId: edge.linkId,
+                    });
+                    queue.push(edge.to);
+                }
+            }
+        }
+
+        if (!previous.has(target.device_id)) {
+            return empty;
+        }
+
+        const result = {
+            deviceIds: new Set([target.device_id]),
+            linkIds: new Set(),
+        };
+        let cursor = target.device_id;
+
+        while (previous.get(cursor)) {
+            const step = previous.get(cursor);
+
+            result.linkIds.add(step.linkId);
+            result.deviceIds.add(step.from);
+            cursor = step.from;
+        }
+
+        return result;
     }
 
     createSvgElement(tagName) {
