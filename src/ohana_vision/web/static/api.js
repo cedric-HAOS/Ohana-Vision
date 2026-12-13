@@ -25,6 +25,7 @@ export const API = Object.freeze({
     systemUpdates: "/api/administration/agent/system-updates",
     systemUpdatesRefresh: "/api/administration/agent/system-updates/refresh",
     systemUpdatesApply: "/api/administration/agent/system-updates/apply",
+    systemUpdatesReboot: "/api/administration/agent/system-updates/reboot",
     tsunadeHistory: "/api/administration/tsunade/history",
     tsunadeTimeline: "/api/administration/tsunade/timeline",
     tsunadeEquipmentHistory: (equipmentId) =>

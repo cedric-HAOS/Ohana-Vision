@@ -227,7 +227,7 @@ def test_gateway_is_unconfigured_without_companion_client() -> None:
     assert runtime.vitals()["shizune_gateway"]["state"] == "unconfigured"
 
 
-def test_system_update_requires_identity_and_forwards_only_two_actions():
+def test_system_update_requires_identity_and_forwards_only_its_three_actions():
     client, companion = make_client()
     headers = {
         "Authorization": "Bearer session-secret",
@@ -251,11 +251,15 @@ def test_system_update_requires_identity_and_forwards_only_two_actions():
     assert refused.status_code == 422
     assert refused.json()["detail"] == "Aucune mise à jour n'est en attente"
 
-    for action in ("upgrade", "dist-upgrade", "reboot"):
+    rebooted = client.post("/api/shizune/system/updates/reboot", headers=headers)
+    assert rebooted.json() == {"started": True, "busy": False, "action": "reboot"}
+
+    for action in ("upgrade", "dist-upgrade", "shutdown"):
         response = client.post(f"/api/shizune/system/updates/{action}", headers=headers)
         assert response.status_code == 422
     assert companion.calls == [
         ("system_updates", "iphone-cedric", "session-secret"),
         ("system_update", "refresh", "iphone-cedric", "session-secret"),
         ("system_update", "apply", "iphone-cedric", "session-secret"),
+        ("system_update", "reboot", "iphone-cedric", "session-secret"),
     ]

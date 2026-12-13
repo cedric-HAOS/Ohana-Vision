@@ -123,9 +123,9 @@ class AgentCompanionClient:
     def request_system_update(
         self, action: str, device_id: str, token: str
     ) -> dict[str, Any]:
-        """Ask the Agent to refresh the package lists or apply the upgrade."""
-        if action not in {"refresh", "apply"}:
-            raise ValueError("action must be refresh or apply")
+        """Ask the Agent to refresh the lists, apply the upgrade or restart."""
+        if action not in {"refresh", "apply", "reboot"}:
+            raise ValueError("action must be refresh, apply or reboot")
         return self._request(
             "POST",
             f"/v1/system/updates/{action}",

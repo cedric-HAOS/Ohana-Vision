@@ -20,7 +20,7 @@ const context = vm.createContext({
     formatParis: value => (value ? `Paris ${value}` : '—'),
     Intl, Date, Object, Number, Math, String, Array,
 });
-vm.runInContext(source + '\nglobalThis.summary = summaryCard; globalThis.packages = packagesCard; globalThis.availability = actionAvailability; globalThis.confirmation = upgradeConfirmation; globalThis.actions = actionsCard;', context);
+vm.runInContext(source + '\nglobalThis.summary = summaryCard; globalThis.packages = packagesCard; globalThis.availability = actionAvailability; globalThis.confirmation = upgradeConfirmation; globalThis.rebootConfirmation = rebootConfirmation; globalThis.actions = actionsCard;', context);
 
 const base = {
     status: 'up_to_date', message: 'Le système est à jour.', pending_count: 0,
@@ -87,6 +87,17 @@ assert.equal(access.refreshDisabled, true);
 assert.equal(access.upgradeDisabled, true);
 assert.match(context.confirmation(security), /Installer 2 mise\(s\) à jour sur INFRA-01 \(dont 1 de sécurité\)/);
 assert.match(context.confirmation(security), /ne redémarre pas/);
+
+// the restart button: only while a restart is required and its helper exists
+assert.equal(context.availability({...security, helper: {installed: true, ...idle}}).rebootVisible, false);
+const rebootHelper = {installed: true, reboot_installed: true, reboot: {state: 'never'}, ...idle};
+assert.equal(context.availability({...security, helper: rebootHelper}).rebootVisible, true);
+assert.equal(context.availability({...security, reboot_required: false, helper: rebootHelper}).rebootVisible, false);
+assert.equal(context.availability({...security, helper: {...rebootHelper, upgrade: {state: 'running'}}}).rebootDisabled, true);
+assert.match(context.actions({...security, helper: rebootHelper}).footer, /data-system-update="reboot"/);
+assert.doesNotMatch(context.actions({...security, reboot_required: false, helper: rebootHelper}).footer, /data-system-update="reboot"/);
+assert.match(context.rebootConfirmation(security), /Redémarrer INFRA-01 maintenant \(libc6\) \?/);
+assert.match(context.rebootConfirmation(security), /immédiat/);
 const failedAction = context.actions({...security, helper: {installed: true, refresh: {state: 'never'},
     upgrade: {state: 'failed', finished_at: '2026-11-04T10:00:00+01:00', result: 'exit-code', exit_status: '100'}}});
 assert.equal(failedAction.state, 'degraded');

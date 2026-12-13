@@ -147,7 +147,7 @@ def read_system_updates(
 
 @router.post("/system/updates/{action}")
 def request_system_update(
-    action: Literal["refresh", "apply"],
+    action: Literal["refresh", "apply", "reboot"],
     request: Request,
     authorization: str | None = Header(default=None),
     companion_id: str | None = Header(default=None, alias="X-Ohana-Companion-Id"),

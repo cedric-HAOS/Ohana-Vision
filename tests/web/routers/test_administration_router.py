@@ -807,7 +807,9 @@ def test_administration_routes_proxy_the_system_update_actions() -> None:
 
     refresh = client.post("/api/administration/agent/system-updates/refresh")
     apply = client.post("/api/administration/agent/system-updates/apply")
+    reboot = client.post("/api/administration/agent/system-updates/reboot")
 
+    assert reboot.json() == {"started": True, "busy": False, "action": "reboot"}
     assert refresh.json() == {"started": True, "busy": False, "action": "refresh"}
     # The Agent names the apt action "apply" for the owner's confirmed upgrade.
     assert apply.json()["action"] == "apply"

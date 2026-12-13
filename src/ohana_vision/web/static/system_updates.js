@@ -1,8 +1,9 @@
 "use strict";
 
 // Operating-system updates of INFRA-01: what is pending, how fresh the
-// package lists are and whether a restart is needed. Read-only: the Agent
-// simulates the upgrade and never installs anything by itself.
+// package lists are and whether a restart is needed. The Agent simulates the
+// upgrade and never installs nor restarts anything by itself: each action
+// below starts only from the owner's click and confirmation.
 
 import {API, fetchJson, requestJson} from "./api.js";
 import {formatParis, renderCard} from "./ohana.js";
@@ -117,7 +118,7 @@ export function actionAvailability(state) {
     if (!helper.installed) {
         return {available: false, reason: "Les assistants ne sont pas installés : relancer Ohana-Installer sur INFRA-01."};
     }
-    const running = ["refresh", "upgrade"].some((name) => helper[name]?.state === "running");
+    const running = ["refresh", "upgrade", "reboot"].some((name) => helper[name]?.state === "running");
     const upgradeReason = state.lists_stale
         ? "Actualisez d’abord les listes de paquets."
         : !state.pending_count
@@ -128,7 +129,10 @@ export function actionAvailability(state) {
         running,
         refreshDisabled: running,
         upgradeDisabled: running || upgradeReason !== null,
-        reason: running ? "Une opération apt est en cours." : upgradeReason,
+        // Offered only while the system says a restart is required.
+        rebootVisible: state.reboot_required === true && helper.reboot_installed === true,
+        rebootDisabled: running,
+        reason: running ? "Une opération est en cours." : upgradeReason,
     };
 }
 
@@ -136,8 +140,21 @@ export function actionAvailability(state) {
 export function upgradeConfirmation(state) {
     return `Installer ${state.pending_count} mise(s) à jour sur INFRA-01 `
         + `(dont ${state.security_count} de sécurité) ?\n\n`
-        + "Aucun paquet n’est supprimé et la machine ne redémarre pas. "
+        + "Aucun paquet n’est supprimé et la mise à jour ne redémarre pas la machine. "
         + "apt peut relancer certains services mis à jour.";
+}
+
+/** Confirmation shown before INFRA-01 restarts. */
+export function rebootConfirmation(state) {
+    const packages = (state.reboot_packages ?? []).length
+        ? ` (${state.reboot_packages.join(", ")})`
+        : "";
+    return `Redémarrer INFRA-01 maintenant${packages} ?
+
+`
+        + "Le redémarrage est immédiat : l’Agent et les services d’INFRA-01 sont "
+        + "interrompus quelques minutes, et cette page ne pourra pas lire l’état "
+        + "pendant ce temps.";
 }
 
 export function actionsCard(state) {
@@ -151,7 +168,11 @@ export function actionsCard(state) {
         summary: availability.reason ?? "Les listes sont à jour : vous pouvez lancer la mise à jour.",
         facts: [],
         rows: state.helper?.installed
-            ? [helperRow("Actualiser les listes", state.helper.refresh), helperRow("Mettre à jour", state.helper.upgrade)]
+            ? [
+                helperRow("Actualiser les listes", state.helper.refresh),
+                helperRow("Mettre à jour", state.helper.upgrade),
+                ...(state.helper.reboot_installed ? [helperRow("Redémarrer", state.helper.reboot)] : []),
+            ]
             : [],
         availability,
     };
@@ -165,6 +186,9 @@ function renderActions(card) {
         ? `<div class="ohana-component__actions">
             <button class="button" type="button" data-system-update="refresh"${availability.refreshDisabled ? " disabled" : ""}>Actualiser les listes</button>
             <button class="button" type="button" data-system-update="apply"${availability.upgradeDisabled ? " disabled" : ""}>Mettre à jour</button>
+            ${availability.rebootVisible
+                ? `<button class="button" type="button" data-system-update="reboot"${availability.rebootDisabled ? " disabled" : ""}>Redémarrer INFRA-01</button>`
+                : ""}
           </div>`
         : "";
     return buttons;
@@ -186,10 +210,14 @@ export class SystemUpdatesController {
 
     async request(action) {
         if (action === "apply" && !window.confirm(upgradeConfirmation(this.state))) return;
+        if (action === "reboot" && !window.confirm(rebootConfirmation(this.state))) return;
         try {
-            const url = action === "apply" ? API.systemUpdatesApply : API.systemUpdatesRefresh;
+            const url = {
+                apply: API.systemUpdatesApply,
+                reboot: API.systemUpdatesReboot,
+            }[action] ?? API.systemUpdatesRefresh;
             const answer = await requestJson(url, {method: "POST"});
-            if (answer?.busy) window.alert("Une opération apt est déjà en cours.");
+            if (answer?.busy) window.alert("Une opération est déjà en cours sur INFRA-01.");
         } catch (error) {
             window.alert(`La demande n’a pas été confirmée : ${error?.message ?? error}. Vérifiez l’avancement ci-dessous : elle a pu être prise en compte.`);
         }

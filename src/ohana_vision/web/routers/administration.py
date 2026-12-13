@@ -383,6 +383,14 @@ def request_system_upgrade(request: Request) -> dict[str, Any]:
     return _call(lambda: client.request_system_update("apply"))
 
 
+@router.post("/agent/system-updates/reboot")
+def request_system_reboot(request: Request) -> dict[str, Any]:
+    """Restart INFRA-01 once the owner confirmed in the view; the Agent checks
+    that a restart is really required."""
+    client = _client(request)
+    return _call(lambda: client.request_system_update("reboot"))
+
+
 @router.get("/tsunade/preventive")
 def read_preventive(request: Request) -> dict[str, Any]:
     """Tsunade's preventive synthesis: drifts to watch, never repairs."""
