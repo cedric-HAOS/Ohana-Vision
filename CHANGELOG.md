@@ -2,6 +2,10 @@
 
 ## Non publié
 
+## [1.50.0] — 2026-12-13 — Mise à jour système
+
+- Mise à jour système : le bouton « Redémarrer INFRA-01 » apparaît quand un redémarrage est requis (installation des mises à jour terminée). Il demande une confirmation avant d'envoyer `POST /api/administration/agent/system-updates/reboot`, et la passerelle Shizune relaie la même action `reboot`. L'Agent garde le refus d'un redémarrage non requis.
+
 ## [1.49.0] — 2026-12-06 — Carte de l'infrastructure
 
 - Carte de l'infrastructure : les équipements sont des icônes officielles (plus de boîtes), les Z-Wave et Wi-Fi nombreux se replient en grappes, la carte se recadre selon la taille de la fenêtre, un chemin vers Internet se met en évidence à la sélection, une recherche et une navigation entre les pannes sont ajoutées, et des points animés suivent les liens Ethernet (cadence = capacité, jamais un trafic mesuré).
