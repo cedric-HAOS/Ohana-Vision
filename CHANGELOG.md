@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Carte de l'infrastructure : elle devient un schéma de câblage. Les switches et la box sont des blocs avec un port par câble, le tronc descend à gauche, les équipements pendent sous leur port et les clients Wi-Fi et Z-Wave sont listés par leur nom à côté de leur borne. Le débit est écrit à côté de chaque câble.
+- Liaisons : l'éditeur d'architecture saisit un numéro de port de chaque côté (métadonnées `source_port` et `target_port`), affiché dans le port sur la carte. La liste des débits propose 8 Gb/s, et un débit qui n'y figure pas n'est plus effacé à l'enregistrement.
+- Couleurs : le 100 Mb/s passe du rouge au vert clair, pour que le rouge ne signale que les pannes.
+
 ## [1.50.0] — 2026-12-13 — Mise à jour système
 
 - Mise à jour système : le bouton « Redémarrer INFRA-01 » apparaît quand un redémarrage est requis (installation des mises à jour terminée). Il demande une confirmation avant d'envoyer `POST /api/administration/agent/system-updates/reboot`, et la passerelle Shizune relaie la même action `reboot`. L'Agent garde le refus d'un redémarrage non requis.

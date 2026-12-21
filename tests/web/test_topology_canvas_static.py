@@ -34,18 +34,19 @@ def test_topology_canvas_renders_curved_links() -> None:
     assert '"path"' in response.text
 
 
-def test_topology_canvas_routes_links_around_devices() -> None:
-    """Link routing must use free lanes and distinct card anchors."""
+def test_topology_canvas_delegates_placement_to_the_schematic() -> None:
+    """The wiring diagram must be placed by its own module, loaded first."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    canvas = client.get("/ui/topology_canvas.js")
+    schematic = client.get("/ui/topology_schematic.js")
+    page = client.get("/ui/")
 
-    assert response.status_code == 200
-    assert "distributeLinkAnchors(" in response.text
-    assert "linkRouteCandidates(" in response.text
-    assert "linkRouteScore(" in response.text
-    assert "linkSegmentIntersectsObstacle(" in response.text
-    assert "roundedLinkPath(" in response.text
+    assert schematic.status_code == 200
+    assert "window.TopologySchematic.layout(" in canvas.text
+    assert page.text.index("/ui/topology_schematic.js") < page.text.index(
+        "/ui/topology_canvas.js"
+    )
 
 
 def test_topology_canvas_does_not_render_link_connectors() -> None:
@@ -118,16 +119,30 @@ def test_topology_canvas_renders_device_icons() -> None:
     assert "createComputerIcon(" in response.text
 
 
-def test_topology_canvas_does_not_render_link_labels() -> None:
-    """Topology links must stay readable without inline labels."""
+def test_topology_canvas_writes_speed_and_port_on_each_cable() -> None:
+    """Wired links must show their capacity and their chassis ports."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    canvas = client.get("/ui/topology_canvas.js")
+    stylesheet = client.get("/ui/styles/topology.css")
 
-    assert response.status_code == 200
-    assert "createLinkLabel(" not in response.text
-    assert "linkLabel(" not in response.text
-    assert '"topology-link__label"' not in response.text
+    assert '"topology-link__speed"' in canvas.text
+    assert '"topology-link__port"' in canvas.text
+    assert '"topology-link__port-number"' in canvas.text
+    assert ".topology-link__port-number" in stylesheet.text
+
+
+def test_architecture_editor_declares_port_numbers() -> None:
+    """Both ends of a link must accept a port number."""
+    client = make_client()
+
+    page = client.get("/ui/")
+    editor = client.get("/ui/configuration/architecture_editor.js")
+
+    assert 'id="architecture-link-source-port"' in page.text
+    assert 'id="architecture-link-target-port"' in page.text
+    assert '"source_port"' in editor.text
+    assert '"target_port"' in editor.text
 
 
 def test_topology_canvas_uses_device_metadata() -> None:
@@ -375,7 +390,9 @@ def test_topology_links_use_capacity_colours() -> None:
     assert ".topology-link--visual-wifi" in response.text
     assert "--link-color: #38bdf8;" in response.text
     assert ".topology-link--visual-ethernet-100m" in response.text
-    assert "--link-color: #ff6b6b;" in response.text
+    assert "--link-color: #a3e635;" in response.text
+    # Red is kept for faults, so no capacity may use it.
+    assert "--link-color: #ff6b6b;" not in response.text
     assert ".topology-link--visual-ethernet-1g" in response.text
     assert "--link-color: #ff9f43;" in response.text
     assert ".topology-link--visual-ethernet-2-5g" in response.text
@@ -665,20 +682,6 @@ def test_topology_canvas_supports_the_zwave_module_kind() -> None:
     assert '<path d="M8.5 8h7l-7 8h7"/>' in icon.text
 
 
-def test_topology_canvas_sizes_shared_link_anchors_from_their_device() -> None:
-    """Several links on one device must not use an undefined identifier."""
-    client = make_client()
-
-    response = client.get("/ui/topology_canvas.js")
-
-    assert response.status_code == 200
-    assert (
-        "const deviceId =\n"
-        "            routedLinks[0].routing[endpoint].deviceId;" in response.text
-    )
-    assert "this.deviceDimensions(deviceId).width - 48" in response.text
-
-
 def test_topology_device_title_preserves_complete_information() -> None:
     """Compact cards must retain full details in their SVG title."""
     client = make_client()
@@ -796,7 +799,7 @@ def test_topology_tools_panel_is_fixed_and_responsive() -> None:
     assert "background: #a78bfa;" in response.text
     assert "border-top: 3px dotted #38bdf8;" in response.text
     assert "background: #8fa4b8;" in response.text
-    assert "--speed-color: #ff6b6b;" in response.text
+    assert "--speed-color: #a3e635;" in response.text
     assert "--speed-color: #4debff;" in response.text
     assert ".topology-tools-panel__line--wan" not in response.text
     assert ".topology-tools-panel--collapsed" in response.text
@@ -853,7 +856,7 @@ def test_topology_canvas_draws_equipment_as_icon_nodes() -> None:
     assert "createIconNodeHealthBadge(" in canvas.text
     assert '"topology-device--icon-node"' in canvas.text
     assert '"topology-device__hit-area"' in canvas.text
-    assert "packPositions(" in canvas.text
+    assert "buildSchematic(" in canvas.text
     assert ".topology-device__tile" in stylesheet.text
     assert ".topology-device--icon-node" in stylesheet.text
 

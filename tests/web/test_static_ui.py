@@ -462,7 +462,7 @@ def test_static_ui_exposes_graphical_configuration_views() -> None:
     assert 'id="plugin-test"' in response.text
     assert '<option value="fiber">Fibre</option>' in response.text
     assert '<option value="10000">10Gbps</option>' in response.text
-    assert '<option value="8000">8Gbps</option>' not in response.text
+    assert '<option value="8000">8Gbps</option>' in response.text
     assert '<option value="5000">5Gbps</option>' not in response.text
     assert '<option value="2500">2.5Gbps</option>' in response.text
     assert '<option value="1000">1Gbps</option>' in response.text

@@ -1702,10 +1702,19 @@
               <option value="source_to_target">Source vers destination</option>
              </select>
             </label>
+            <label>
+             Port côté source
+             <input autocomplete="off" id="architecture-link-source-port" maxlength="3" type="text">
+            </label>
+            <label>
+             Port côté destination
+             <input autocomplete="off" id="architecture-link-target-port" maxlength="3" type="text">
+            </label>
             <label class="configuration-span-2">
              Débit
              <select id="architecture-link-bandwidth">
               <option value="10000">10Gbps</option>
+              <option value="8000">8Gbps</option>
               <option value="2500">2.5Gbps</option>
               <option value="1000">1Gbps</option>
               <option value="100">100Mbps</option>
@@ -1769,6 +1778,8 @@
     </main>
    </div>
   </div>
+  <script defer="" src="/ui/topology_schematic.js">
+  </script>
   <script defer="" src="/ui/topology_canvas.js">
   </script>
   <script src="/ui/app.js" type="module">

@@ -117,8 +117,8 @@
 }
 
 .topology-link--visual-ethernet-100m {
-    --link-color: #ff6b6b;
-    --link-glow: rgb(255 107 107 / 12%);
+    --link-color: #a3e635;
+    --link-glow: rgb(163 230 53 / 12%);
     --link-width: 3;
     --flow-duration: 5.6s;
     --flow-dasharray: 2 30;
@@ -1376,7 +1376,7 @@
 }
 
 .topology-tools-panel__speed--100m {
-    --speed-color: #ff6b6b;
+    --speed-color: #a3e635;
 }
 
 .topology-tools-panel__speed--1g {
@@ -1670,7 +1670,9 @@
 }
 
 /* Semantic zoom — drop radio labels while they cannot be read. */
-.topology-canvas--far .topology-device--compact .topology-device__label {
+.topology-canvas--far
+.topology-device--compact:not(.topology-device--chip)
+.topology-device__label {
     display: none;
 }
 
@@ -1794,4 +1796,69 @@
     .topology-link__dot {
         display: none;
     }
+}
+
+/* Wiring diagram — chassis, ports and radio client grids. */
+.topology-device--icon-node.topology-device--unit .topology-device__label {
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.topology-device__subtitle {
+    fill: var(--text-muted);
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.topology-device--icon-node.topology-device--chip .topology-device__label,
+.topology-device--icon-node.topology-device--chip
+.topology-device__label--long,
+.topology-device--icon-node.topology-device--chip
+.topology-device__label--very-long {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.topology-device--unit .topology-device__halo,
+.topology-device--chip .topology-device__halo {
+    stroke-width: 3;
+}
+
+.topology-link__port {
+    fill: #071014;
+    stroke: var(--link-color);
+    stroke-width: 2;
+}
+
+.topology-link__port-contact {
+    fill: var(--link-color);
+    opacity: 0.55;
+}
+
+.topology-link__port-number {
+    dominant-baseline: central;
+    fill: #f1f7f7;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.topology-link__speed {
+    fill: var(--link-color);
+    font-size: 13px;
+    font-weight: 800;
+}
+
+/* Radio grids share one trunk: stacked glows would flood it. */
+.topology-link--comb .topology-link__glow {
+    display: none;
+}
+
+.topology-group-label {
+    fill: #38bdf8;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.topology-group-label--zwave {
+    fill: #f59e0b;
 }

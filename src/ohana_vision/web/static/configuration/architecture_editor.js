@@ -745,10 +745,39 @@ export const ArchitectureEditorMethods = {
             "architecture-link-direction",
             link.direction,
         );
+        this.keepDeclaredBandwidth(link.bandwidth_mbps);
         this.setValue(
             "architecture-link-bandwidth",
             link.bandwidth_mbps ?? "",
         );
+        this.setValue(
+            "architecture-link-source-port",
+            link.metadata?.source_port ?? "",
+        );
+        this.setValue(
+            "architecture-link-target-port",
+            link.metadata?.target_port ?? "",
+        );
+    },
+
+    /**
+     * A rate outside the list, such as 5 Gb/s, stays selectable
+     * so that saving the link does not erase it.
+     */
+    keepDeclaredBandwidth(bandwidth) {
+        const field = document.getElementById(
+            "architecture-link-bandwidth",
+        );
+        const value = String(bandwidth ?? "");
+
+        if (
+            value
+            && ![...field.options].some(
+                (option) => option.value === value,
+            )
+        ) {
+            field.add(new Option(`${value} Mbps`, value));
+        }
     },
 
     editNewLink() {
@@ -792,6 +821,14 @@ export const ArchitectureEditorMethods = {
         );
         this.setValue(
             "architecture-link-bandwidth",
+            "",
+        );
+        this.setValue(
+            "architecture-link-source-port",
+            "",
+        );
+        this.setValue(
+            "architecture-link-target-port",
             "",
         );
     },
@@ -1248,6 +1285,19 @@ export const ArchitectureEditorMethods = {
             metadata.medium = "fiber";
         } else if (metadata.medium === "fiber") {
             delete metadata.medium;
+        }
+
+        for (const [field, key] of [
+            ["architecture-link-source-port", "source_port"],
+            ["architecture-link-target-port", "target_port"],
+        ]) {
+            const port = this.value(field).trim();
+
+            if (port) {
+                metadata[key] = port;
+            } else {
+                delete metadata[key];
+            }
         }
 
         const values = {

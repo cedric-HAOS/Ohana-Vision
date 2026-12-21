@@ -45,14 +45,6 @@ class TopologyCanvas {
 
     static CLUSTER_MIN_CHILDREN = 3;
 
-    /** Free space kept between two nodes when packing the layout. */
-    static LAYOUT_PACKING_GAP = 64;
-
-    static LAYOUT_MIN_SCALE = 0.4;
-
-    /** Layouts packed tighter than the nodes allow are spread out. */
-    static LAYOUT_MAX_SCALE = 1.6;
-
     /** Below this px/unit scale, compact node labels are hidden. */
     static FAR_LABEL_SCALE = 0.6;
 
@@ -62,13 +54,7 @@ class TopologyCanvas {
 
     static ZOOM_STEP = 1.2;
 
-    static ROUTE_CLEARANCE = 28;
-
-    static ROUTE_LEAD = 52;
-
-    static ROUTE_CORNER_RADIUS = 26;
-
-    static ROUTE_LANE_GAP = 18;
+    static ROUTE_CORNER_RADIUS = 10;
 
     constructor({
         container,
@@ -112,6 +98,7 @@ class TopologyCanvas {
             zwave: false,
         };
         this.positions = {};
+        this.schematic = null;
         this.radioHubOf = new Map();
         this.hubChildren = new Map();
         this.collapsedHubs = new Set();
@@ -125,6 +112,16 @@ class TopologyCanvas {
         this.toolsPanelCollapsed = true;
         this.resizeObserver = new ResizeObserver(() => {
             if (!this.svg || !this.viewBox) {
+                return;
+            }
+
+            // A view left as fitted follows the size of its container.
+            const untouched = ["x", "y", "width", "height"].every(
+                (key) => this.viewBox[key] === this.initialViewBox[key],
+            );
+
+            if (untouched) {
+                this.fitContentToViewport();
                 return;
             }
 
@@ -166,8 +163,13 @@ class TopologyCanvas {
         this.updateLayoutLabel();
         this.hideError?.();
 
-        this.positions = this.packPositions(
-            this.layout.positions ?? {},
+        this.schematic = this.buildSchematic(topology);
+        this.positions = Object.fromEntries(
+            Object.entries(this.schematic.nodes).map(
+                ([deviceId, node]) => (
+                    [deviceId, {x: node.x, y: node.y}]
+                ),
+            ),
         );
 
         const svg = this.createSvg(this.layout);
@@ -189,6 +191,7 @@ class TopologyCanvas {
             topology.devices ?? [],
             positions,
         );
+        this.renderGroupLabels(svg);
 
         const toolsPanel = this.createToolsPanel();
 
@@ -212,118 +215,17 @@ class TopologyCanvas {
     }
 
     /**
-     * Tighten the layout around the icon nodes.
-     *
-     * Stored positions were designed for large cards. A horizontal and
-     * a vertical scale are searched so that every node stays apart by
-     * the packing gap and the fitted map shows the largest icons for
-     * the proportions of the available area.
+     * Place the visible equipment as a wiring diagram.
      */
-    packPositions(source) {
-        const entries = Object.entries(source);
-
-        if (entries.length < 2) {
-            return {...source};
-        }
-
-        const dimensions = entries.map(([deviceId]) => (
-            this.deviceDimensions(deviceId)
-        ));
-        const gap = TopologyCanvas.LAYOUT_PACKING_GAP;
-
-        const fits = (scaleX, scaleY) => {
-            for (let first = 0; first < entries.length; first += 1) {
-                for (
-                    let second = first + 1;
-                    second < entries.length;
-                    second += 1
-                ) {
-                    const deltaX = Math.abs(
-                        entries[first][1].x
-                        - entries[second][1].x,
-                    ) * scaleX;
-                    const deltaY = Math.abs(
-                        entries[first][1].y
-                        - entries[second][1].y,
-                    ) * scaleY;
-                    const separatedX = deltaX >= (
-                        dimensions[first].width
-                        + dimensions[second].width
-                    ) / 2 + gap;
-                    const separatedY = deltaY >= (
-                        dimensions[first].height
-                        + dimensions[second].height
-                    ) / 2 + gap;
-
-                    if (!separatedX && !separatedY) {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        };
-
-        const xs = entries.map(([, position]) => position.x);
-        const ys = entries.map(([, position]) => position.y);
-        const spanX = Math.max(...xs) - Math.min(...xs);
-        const spanY = Math.max(...ys) - Math.min(...ys);
-        const nodeWidth = Math.max(
-            ...dimensions.map((item) => item.width),
-        );
-        const nodeHeight = Math.max(
-            ...dimensions.map((item) => item.height),
-        );
-        const area = this.container.getBoundingClientRect();
-        const areaWidth = area.width > 0 ? area.width : 1200;
-        const areaHeight = area.height > 0 ? area.height : 675;
-        const padding = 220;
-
-        // Size of one SVG unit once the content is fitted.
-        const fittedScale = (scaleX, scaleY) => Math.min(
-            areaWidth / (spanX * scaleX + nodeWidth + padding),
-            areaHeight / (spanY * scaleY + nodeHeight + padding),
-        );
-
-        const steps = [];
-
-        for (
-            let value = TopologyCanvas.LAYOUT_MIN_SCALE;
-            value <= TopologyCanvas.LAYOUT_MAX_SCALE + 1e-9;
-            value += 0.05
-        ) {
-            steps.push(value);
-        }
-
-        let best = null;
-
-        for (const scaleX of steps) {
-            for (const scaleY of steps) {
-                if (!fits(scaleX, scaleY)) {
-                    continue;
-                }
-
-                const score = fittedScale(scaleX, scaleY);
-
-                if (!best || score > best.score) {
-                    best = {scaleX, scaleY, score};
-                }
-            }
-        }
-
-        const scaleX = best ? best.scaleX : 1;
-        const scaleY = best ? best.scaleY : 1;
-
-        return Object.fromEntries(
-            entries.map(([deviceId, position]) => [
-                deviceId,
-                {
-                    ...position,
-                    x: position.x * scaleX,
-                    y: position.y * scaleY,
-                },
-            ]),
-        );
+    buildSchematic(topology) {
+        return window.TopologySchematic.layout({
+            devices: (topology.devices ?? []).filter(
+                (device) => !this.isDeviceHidden(device),
+            ),
+            links: topology.links ?? [],
+            positions: this.layout.positions ?? {},
+            clusterHubs: new Set(this.hubChildren.keys()),
+        });
     }
 
     /**
@@ -1206,24 +1108,77 @@ class TopologyCanvas {
     }
 
     /**
-     * Geometry of one icon node, in node-local coordinates.
+     * Geometry of one node, in node-local coordinates. Chassis and
+     * radio clients are wide boxes, other equipment is an icon tile.
      */
     nodeGeometry(device) {
-        const base = this.isCompactDevice(device)
-            ? TopologyCanvas.ICON_NODE_COMPACT
-            : TopologyCanvas.ICON_NODE_REGULAR;
-        const extra = this.isClusterHub(device)
+        const deviceId = typeof device === "string"
+            ? device
+            : device?.device_id;
+        const node = this.schematic?.nodes[deviceId];
+        const variant = node?.variant ?? "tile";
+
+        if (variant === "unit" || variant === "chip") {
+            const {width, height} = node;
+            const unit = variant === "unit";
+
+            return {
+                variant,
+                width,
+                height,
+                tileX: 0,
+                tileY: 0,
+                tileWidth: width,
+                tileHeight: height,
+                tileRadius: unit ? 10 : 9,
+                haloPad: 3,
+                haloRadius: 12,
+                centerX: width / 2,
+                centerY: height / 2,
+                labelX: unit ? 72 : 12,
+                labelY: unit ? 27 : 26,
+                labelAnchor: "start",
+                labelMaxWidth: unit ? width - 90 : width - 34,
+                badgeX: width - 3,
+                badgeY: 3,
+                presenceX: unit ? width - 3 : width - 13,
+                presenceY: unit ? height - 3 : height / 2,
+                clusterX: width - 70,
+                clusterY: 20,
+            };
+        }
+
+        const base = TopologyCanvas.ICON_NODE_REGULAR;
+        const tileTop = TopologyCanvas.ICON_NODE_TILE_TOP;
+        const source = variant === "source";
+        const tileX = source ? 4 : (base.width - base.tile) / 2;
+        const extra = !source && this.isClusterHub(device)
             ? TopologyCanvas.CLUSTER_HEIGHT
             : 0;
-        const tileTop = TopologyCanvas.ICON_NODE_TILE_TOP;
 
         return {
             ...base,
-            height: base.height + extra,
-            tileX: (base.width - base.tile) / 2,
+            variant,
+            width: source ? node.width : base.width,
+            height: source ? node.height : base.height + extra,
+            tileX,
             tileY: tileTop,
-            centerX: base.width / 2,
+            tileWidth: base.tile,
+            tileHeight: base.tile,
+            tileRadius: 16,
+            haloPad: 7,
+            haloRadius: 22,
+            centerX: tileX + base.tile / 2,
             centerY: tileTop + base.tile / 2,
+            labelX: source ? 72 : base.width / 2,
+            labelY: source ? 38 : base.labelY,
+            labelAnchor: source ? "start" : "middle",
+            labelMaxWidth: source ? 78 : base.labelMaxWidth,
+            badgeX: tileX + base.tile - 3,
+            badgeY: tileTop + 3,
+            presenceX: tileX + base.tile - 3,
+            presenceY: tileTop + base.tile - 3,
+            clusterX: base.width / 2,
             clusterY: base.labelY + 14,
         };
     }
@@ -1252,11 +1207,12 @@ class TopologyCanvas {
     }
 
     initializeViewport(layout) {
+        const bounds = this.schematic?.bounds;
         const initial = {
             x: 0,
             y: 0,
-            width: Number(layout.canvas_width),
-            height: Number(layout.canvas_height),
+            width: bounds?.width || Number(layout.canvas_width),
+            height: bounds?.height || Number(layout.canvas_height),
         };
 
         this.initialViewBox = {
@@ -1330,59 +1286,13 @@ class TopologyCanvas {
     }
 
     contentBounds() {
-        if (!this.layout) {
+        const bounds = this.schematic?.bounds;
+
+        if (!this.layout || !bounds || bounds.width <= 0) {
             return null;
         }
 
-        const positions = Object.entries(
-            this.positions ?? {},
-        ).filter(([deviceId]) => (
-            !this.isDeviceHidden(deviceId)
-        ));
-
-        if (positions.length === 0) {
-            return null;
-        }
-
-        const minimumX = Math.min(
-            ...positions.map(([deviceId, position]) => {
-                const dimensions =
-                    this.deviceDimensions(deviceId);
-
-                return position.x - dimensions.width / 2;
-            }),
-        );
-        const maximumX = Math.max(
-            ...positions.map(([deviceId, position]) => {
-                const dimensions =
-                    this.deviceDimensions(deviceId);
-
-                return position.x + dimensions.width / 2;
-            }),
-        );
-        const minimumY = Math.min(
-            ...positions.map(([deviceId, position]) => {
-                const dimensions =
-                    this.deviceDimensions(deviceId);
-
-                return position.y - dimensions.height / 2;
-            }),
-        );
-        const maximumY = Math.max(
-            ...positions.map(([deviceId, position]) => {
-                const dimensions =
-                    this.deviceDimensions(deviceId);
-
-                return position.y + dimensions.height / 2;
-            }),
-        );
-
-        return {
-            x: minimumX,
-            y: minimumY,
-            width: maximumX - minimumX,
-            height: maximumY - minimumY,
-        };
+        return {...bounds};
     }
 
     fitContentToViewport() {
@@ -1406,21 +1316,23 @@ class TopologyCanvas {
             return;
         }
 
-        const padding = 110;
-
-        let width = content.width + padding * 2;
-        let height = content.height + padding * 2;
-
+        const padding = 40;
         const viewportRatio =
             bounds.width / bounds.height;
-        const contentRatio =
-            width / height;
-
-        if (contentRatio > viewportRatio) {
-            height = width / viewportRatio;
-        } else {
-            width = height * viewportRatio;
-        }
+        // The map starts below the floating tools panel.
+        const panel = this.container.querySelector(
+            ".topology-tools-panel",
+        );
+        const inset = panel
+            ? panel.offsetTop + panel.offsetHeight
+            : 0;
+        let scale = Math.min(
+            bounds.width / (content.width + padding * 2),
+            Math.max(1, bounds.height - inset)
+                / (content.height + padding * 2),
+        );
+        let width = bounds.width / scale;
+        let height = bounds.height / scale;
 
         const mobileViewport = Boolean(
             window.matchMedia?.("(max-width: 620px)").matches,
@@ -1438,21 +1350,22 @@ class TopologyCanvas {
         ) {
             width = compactMaximumWidth;
             height = width / viewportRatio;
+            scale = bounds.width / width;
         }
 
         const centerX =
             content.x + content.width / 2;
-        const centerY =
-            content.y + content.height / 2;
         const alignFromNetworkEntry =
             compactViewport
             && width < content.width + padding * 2;
+        const reserved = inset / scale;
+        const spare = height - reserved - content.height;
 
         this.viewBox = {
             x: alignFromNetworkEntry
                 ? content.x - padding
                 : centerX - width / 2,
-            y: centerY - height / 2,
+            y: content.y - reserved - Math.max(padding, spare / 2),
             width,
             height,
         };
@@ -1842,6 +1755,7 @@ class TopologyCanvas {
 
         svg.append(
             this.createDefinitions(),
+            this.createLayer("topology-canvas__units"),
             this.createLayer("topology-canvas__links"),
             this.createLayer("topology-canvas__devices"),
         );
@@ -1922,7 +1836,6 @@ class TopologyCanvas {
         const layer = svg.querySelector(
             ".topology-canvas__links",
         );
-        const routedLinks = [];
 
         for (const [order, link] of links.entries()) {
             const sourcePosition =
@@ -1934,508 +1847,33 @@ class TopologyCanvas {
                 continue;
             }
 
-            if (
-                this.isDeviceHidden(link.source_device_id)
-                || this.isDeviceHidden(link.target_device_id)
-            ) {
+            const routedLink = {
+                link,
+                order,
+                route: this.schematic.routes[link.link_id],
+            };
+
+            if (!routedLink.route) {
                 continue;
             }
 
-            routedLinks.push({
-                link,
-                order,
-                sourcePosition,
-                targetPosition,
-                routing: {
-                    source: {
-                        deviceId: link.source_device_id,
-                        side: this.linkSide(
-                            link.source_device_id,
-                            sourcePosition,
-                            targetPosition,
-                            positions,
-                        ),
-                        offset: 0,
-                    },
-                    target: {
-                        deviceId: link.target_device_id,
-                        side: this.linkSide(
-                            link.target_device_id,
-                            targetPosition,
-                            sourcePosition,
-                            positions,
-                        ),
-                        offset: 0,
-                    },
-                },
-            });
-        }
-
-        this.distributeLinkAnchors(routedLinks);
-        this.routeLinks(routedLinks, positions);
-
-        for (const routedLink of routedLinks) {
             layer.append(
                 this.createLink(
                     routedLink.link,
-                    routedLink.sourcePosition,
-                    routedLink.targetPosition,
+                    routedLink.route,
                     this.linkHealth(routedLink.link),
                     routedLink.order,
-                    routedLink.routing,
                 ),
             );
         }
     }
 
-    distributeLinkAnchors(routedLinks) {
-        this.distributeLinkEndpoint(
-            routedLinks,
-            "source",
-        );
-        this.distributeLinkEndpoint(
-            routedLinks,
-            "target",
-        );
-    }
-
-    distributeLinkEndpoint(routedLinks, endpoint) {
-        const groups = new Map();
-
-        for (const routedLink of routedLinks) {
-            const link = routedLink.link;
-            const deviceId = endpoint === "source"
-                ? link.source_device_id
-                : link.target_device_id;
-            const side = routedLink.routing[endpoint].side;
-            const key = `${deviceId}:${side}`;
-
-            if (!groups.has(key)) {
-                groups.set(key, []);
-            }
-
-            groups.get(key).push(routedLink);
-        }
-
-        for (const group of groups.values()) {
-            this.assignLinkOffsets(group, endpoint);
-        }
-    }
-
-    assignLinkOffsets(routedLinks, endpoint) {
-        if (routedLinks.length === 1) {
-            return;
-        }
-
-        const side =
-            routedLinks[0].routing[endpoint].side;
-        const deviceId =
-            routedLinks[0].routing[endpoint].deviceId;
-        const horizontalSide =
-            side === "top" || side === "bottom";
-        const oppositeEndpoint = endpoint === "source"
-            ? "targetPosition"
-            : "sourcePosition";
-
-        routedLinks.sort((first, second) => {
-            const firstPosition = first[oppositeEndpoint];
-            const secondPosition = second[oppositeEndpoint];
-            const firstValue = horizontalSide
-                ? firstPosition.x
-                : firstPosition.y;
-            const secondValue = horizontalSide
-                ? secondPosition.x
-                : secondPosition.y;
-
-            if (firstValue !== secondValue) {
-                return firstValue - secondValue;
-            }
-
-            return String(first.link.link_id).localeCompare(
-                String(second.link.link_id),
-            );
-        });
-
-        const availableSpan = horizontalSide
-            ? this.deviceDimensions(deviceId).width - 48
-            : this.deviceDimensions(deviceId).height - 40;
-        const step = availableSpan
-            / (routedLinks.length - 1);
-        const start = -availableSpan / 2;
-
-        routedLinks.forEach((routedLink, index) => {
-            routedLink.routing[endpoint].offset =
-                start + step * index;
-        });
-    }
-
-    routeLinks(routedLinks, positions) {
-        const obstacles = this.linkObstacles(positions);
-        const occupiedSegments = [];
-        const routingOrder = [...routedLinks].sort(
-            (first, second) => (
-                this.linkDistance(first)
-                - this.linkDistance(second)
+    linkCoordinates(route) {
+        return {
+            path: this.roundedLinkPath(
+                this.simplifyLinkPoints(route.points),
             ),
-        );
-
-        for (const routedLink of routingOrder) {
-            const source = this.linkAnchor(
-                routedLink.sourcePosition,
-                routedLink.routing.source,
-            );
-            const target = this.linkAnchor(
-                routedLink.targetPosition,
-                routedLink.routing.target,
-            );
-            const sourceLead = this.linkLead(
-                source,
-                routedLink.routing.source.side,
-            );
-            const targetLead = this.linkLead(
-                target,
-                routedLink.routing.target.side,
-            );
-            const candidates = this.linkRouteCandidates(
-                sourceLead,
-                targetLead,
-                obstacles,
-            );
-            let route = null;
-            let routeScore = Infinity;
-
-            for (const candidate of candidates) {
-                const candidateScore =
-                    this.linkRouteScore(
-                        candidate,
-                        obstacles,
-                        occupiedSegments,
-                    );
-
-                if (candidateScore < routeScore) {
-                    route = candidate;
-                    routeScore = candidateScore;
-                }
-            }
-            const points = this.simplifyLinkPoints([
-                source,
-                ...(route ?? [sourceLead, targetLead]),
-                target,
-            ]);
-
-            routedLink.routing.path =
-                this.roundedLinkPath(points);
-            occupiedSegments.push(
-                ...this.linkPathSegments(
-                    route ?? [sourceLead, targetLead],
-                ),
-            );
-        }
-    }
-
-    linkDistance(routedLink) {
-        return Math.hypot(
-            routedLink.targetPosition.x
-                - routedLink.sourcePosition.x,
-            routedLink.targetPosition.y
-                - routedLink.sourcePosition.y,
-        );
-    }
-
-    linkObstacles(positions) {
-        return Object.entries(positions)
-            .filter(([deviceId]) => (
-                !this.isDeviceHidden(deviceId)
-            ))
-            .map(([deviceId, position]) => {
-                const dimensions =
-                    this.deviceDimensions(deviceId);
-
-                return {
-                    deviceId,
-                    left:
-                        position.x
-                        - dimensions.width / 2
-                        - TopologyCanvas.ROUTE_CLEARANCE,
-                    right:
-                        position.x
-                        + dimensions.width / 2
-                        + TopologyCanvas.ROUTE_CLEARANCE,
-                    top:
-                        position.y
-                        - dimensions.height / 2
-                        - TopologyCanvas.ROUTE_CLEARANCE,
-                    bottom:
-                        position.y
-                        + dimensions.height / 2
-                        + TopologyCanvas.ROUTE_CLEARANCE,
-                };
-            });
-    }
-
-    linkRouteCandidates(source, target, obstacles) {
-        const candidates = [
-            [
-                source,
-                {x: target.x, y: source.y},
-                target,
-            ],
-            [
-                source,
-                {x: source.x, y: target.y},
-                target,
-            ],
-        ];
-        const horizontalLanes = new Set([
-            source.y,
-            target.y,
-            (source.y + target.y) / 2,
-        ]);
-        const verticalLanes = new Set([
-            source.x,
-            target.x,
-            (source.x + target.x) / 2,
-        ]);
-
-        for (const obstacle of obstacles) {
-            horizontalLanes.add(
-                obstacle.top
-                - TopologyCanvas.ROUTE_LANE_GAP,
-            );
-            horizontalLanes.add(
-                obstacle.bottom
-                + TopologyCanvas.ROUTE_LANE_GAP,
-            );
-            verticalLanes.add(
-                obstacle.left
-                - TopologyCanvas.ROUTE_LANE_GAP,
-            );
-            verticalLanes.add(
-                obstacle.right
-                + TopologyCanvas.ROUTE_LANE_GAP,
-            );
-        }
-
-        for (const laneY of horizontalLanes) {
-            candidates.push([
-                source,
-                {x: source.x, y: laneY},
-                {x: target.x, y: laneY},
-                target,
-            ]);
-        }
-
-        for (const laneX of verticalLanes) {
-            candidates.push([
-                source,
-                {x: laneX, y: source.y},
-                {x: laneX, y: target.y},
-                target,
-            ]);
-        }
-
-        return candidates.map(
-            (candidate) => this.simplifyLinkPoints(
-                candidate,
-            ),
-        );
-    }
-
-    linkRouteScore(
-        points,
-        obstacles,
-        occupiedSegments,
-    ) {
-        const segments = this.linkPathSegments(points);
-        let obstacleHits = 0;
-        let overlap = 0;
-        let crossings = 0;
-        let length = 0;
-
-        for (const segment of segments) {
-            length += Math.hypot(
-                segment.target.x - segment.source.x,
-                segment.target.y - segment.source.y,
-            );
-
-            for (const obstacle of obstacles) {
-                if (
-                    this.linkSegmentIntersectsObstacle(
-                        segment,
-                        obstacle,
-                    )
-                ) {
-                    obstacleHits += 1;
-                }
-            }
-
-            for (const occupied of occupiedSegments) {
-                overlap += this.linkSegmentOverlap(
-                    segment,
-                    occupied,
-                );
-
-                if (
-                    this.linkSegmentsCross(
-                        segment,
-                        occupied,
-                    )
-                ) {
-                    crossings += 1;
-                }
-            }
-        }
-
-        return obstacleHits * 100000000
-            + overlap * 600
-            + crossings * 160
-            + length
-            + Math.max(0, points.length - 2) * 24;
-    }
-
-    linkPathSegments(points) {
-        const segments = [];
-
-        for (
-            let index = 1;
-            index < points.length;
-            index += 1
-        ) {
-            segments.push({
-                source: points[index - 1],
-                target: points[index],
-            });
-        }
-
-        return segments;
-    }
-
-    linkSegmentIntersectsObstacle(segment, obstacle) {
-        const horizontal =
-            segment.source.y === segment.target.y;
-
-        if (horizontal) {
-            const minimumX = Math.min(
-                segment.source.x,
-                segment.target.x,
-            );
-            const maximumX = Math.max(
-                segment.source.x,
-                segment.target.x,
-            );
-
-            return segment.source.y >= obstacle.top
-                && segment.source.y <= obstacle.bottom
-                && maximumX >= obstacle.left
-                && minimumX <= obstacle.right;
-        }
-
-        const minimumY = Math.min(
-            segment.source.y,
-            segment.target.y,
-        );
-        const maximumY = Math.max(
-            segment.source.y,
-            segment.target.y,
-        );
-
-        return segment.source.x >= obstacle.left
-            && segment.source.x <= obstacle.right
-            && maximumY >= obstacle.top
-            && minimumY <= obstacle.bottom;
-    }
-
-    linkSegmentOverlap(first, second) {
-        const firstHorizontal =
-            first.source.y === first.target.y;
-        const secondHorizontal =
-            second.source.y === second.target.y;
-
-        if (
-            firstHorizontal
-            && secondHorizontal
-            && first.source.y === second.source.y
-        ) {
-            return this.linkIntervalOverlap(
-                first.source.x,
-                first.target.x,
-                second.source.x,
-                second.target.x,
-            );
-        }
-
-        if (
-            !firstHorizontal
-            && !secondHorizontal
-            && first.source.x === second.source.x
-        ) {
-            return this.linkIntervalOverlap(
-                first.source.y,
-                first.target.y,
-                second.source.y,
-                second.target.y,
-            );
-        }
-
-        return 0;
-    }
-
-    linkIntervalOverlap(
-        firstStart,
-        firstEnd,
-        secondStart,
-        secondEnd,
-    ) {
-        return Math.max(
-            0,
-            Math.min(
-                Math.max(firstStart, firstEnd),
-                Math.max(secondStart, secondEnd),
-            )
-            - Math.max(
-                Math.min(firstStart, firstEnd),
-                Math.min(secondStart, secondEnd),
-            ),
-        );
-    }
-
-    linkSegmentsCross(first, second) {
-        const firstHorizontal =
-            first.source.y === first.target.y;
-        const secondHorizontal =
-            second.source.y === second.target.y;
-
-        if (firstHorizontal === secondHorizontal) {
-            return false;
-        }
-
-        const horizontal = firstHorizontal
-            ? first
-            : second;
-        const vertical = firstHorizontal
-            ? second
-            : first;
-        const horizontalMinimum = Math.min(
-            horizontal.source.x,
-            horizontal.target.x,
-        );
-        const horizontalMaximum = Math.max(
-            horizontal.source.x,
-            horizontal.target.x,
-        );
-        const verticalMinimum = Math.min(
-            vertical.source.y,
-            vertical.target.y,
-        );
-        const verticalMaximum = Math.max(
-            vertical.source.y,
-            vertical.target.y,
-        );
-
-        return vertical.source.x > horizontalMinimum
-            && vertical.source.x < horizontalMaximum
-            && horizontal.source.y > verticalMinimum
-            && horizontal.source.y < verticalMaximum;
+        };
     }
 
     simplifyLinkPoints(points) {
@@ -2557,14 +1995,7 @@ class TopologyCanvas {
         ].join(" ");
     }
 
-    createLink(
-        link,
-        sourcePosition,
-        targetPosition,
-        health,
-        order = 0,
-        routing = null,
-    ) {
+    createLink(link, route, health, order = 0) {
         const group = this.createSvgElement("g");
         const normalizedKind = this.normalizeClassName(
             link.kind,
@@ -2610,11 +2041,11 @@ class TopologyCanvas {
             order,
         );
 
-        const coordinates = this.linkCoordinates(
-            sourcePosition,
-            targetPosition,
-            routing,
-        );
+        if (route.comb) {
+            group.classList.add("topology-link--comb");
+        }
+
+        const coordinates = this.linkCoordinates(route);
 
         const glow = this.createSvgElement("path");
 
@@ -2644,7 +2075,85 @@ class TopologyCanvas {
             flow,
         );
 
+
+        for (const port of route.ports) {
+            group.append(...this.createPort(port));
+        }
+
+        if (route.speed) {
+            group.append(this.createSpeed(route.speed));
+        }
+
         return group;
+    }
+
+    /** A socket on a chassis, with its number when it is declared. */
+    createPort({x, y, number}) {
+        const socket = this.createSvgElement("rect");
+
+        socket.classList.add("topology-link__port");
+        socket.setAttribute("x", x - 14);
+        socket.setAttribute("y", y - 11);
+        socket.setAttribute("width", 28);
+        socket.setAttribute("height", 22);
+        socket.setAttribute("rx", 4);
+
+        if (!number) {
+            const contact = this.createSvgElement("rect");
+
+            contact.classList.add("topology-link__port-contact");
+            contact.setAttribute("x", x - 7);
+            contact.setAttribute("y", y - 4);
+            contact.setAttribute("width", 14);
+            contact.setAttribute("height", 8);
+            contact.setAttribute("rx", 1);
+
+            return [socket, contact];
+        }
+
+        const text = this.createSvgElement("text");
+
+        text.classList.add("topology-link__port-number");
+        text.setAttribute("x", x);
+        text.setAttribute("y", y);
+        text.setAttribute("text-anchor", "middle");
+        text.textContent = number;
+
+        return [socket, text];
+    }
+
+    createSpeed({x, y, text}) {
+        const speed = this.createSvgElement("text");
+
+        speed.classList.add("topology-link__speed");
+        speed.setAttribute("x", x);
+        speed.setAttribute("y", y);
+        speed.textContent = text;
+
+        return speed;
+    }
+
+    /** Heading of each radio grid. */
+    renderGroupLabels(svg) {
+        const layer = svg.querySelector(
+            ".topology-canvas__devices",
+        );
+
+        for (const group of this.schematic.groups) {
+            const text = this.createSvgElement("text");
+            const hub = this.deviceIndex.get(group.hubId);
+            const noun = group.count > 1 ? "appareils" : "appareil";
+
+            text.classList.add(
+                "topology-group-label",
+                `topology-group-label--${group.kind}`,
+            );
+            text.setAttribute("x", group.x);
+            text.setAttribute("y", group.y);
+            text.textContent =
+                `${hub?.label ?? group.hubId} · ${group.count} ${noun}`;
+            layer.append(text);
+        }
     }
 
 
@@ -2745,7 +2254,10 @@ class TopologyCanvas {
                 reference.setAttribute("href", `#${path.id}`);
                 motion.append(reference);
                 dot.append(motion);
-                group.append(dot);
+                group.insertBefore(
+                    dot,
+                    group.querySelector(".topology-link__port"),
+                );
             }
 
             group.classList.add("topology-link--dots");
@@ -2853,309 +2365,12 @@ class TopologyCanvas {
         return "unknown";
     }
 
-    linkSide(
-        deviceId,
-        position,
-        oppositePosition,
-        positions = null,
-    ) {
-        const candidates = this.linkSideCandidates(
-            position,
-            oppositePosition,
-        );
-
-        if (!positions) {
-            return candidates[0];
-        }
-
-        return candidates.find((side) => (
-            this.linkLeadIsClear(
-                deviceId,
-                position,
-                side,
-                positions,
-            )
-        )) ?? candidates[0];
-    }
-
-    linkSideCandidates(position, oppositePosition) {
-        const deltaX =
-            oppositePosition.x - position.x;
-        const deltaY =
-            oppositePosition.y - position.y;
-        const distance = Math.hypot(deltaX, deltaY) || 1;
-        const direction = {
-            x: deltaX / distance,
-            y: deltaY / distance,
-        };
-        const sides = [
-            "top",
-            "right",
-            "bottom",
-            "left",
-        ];
-
-        return sides.sort((first, second) => {
-            const firstVector =
-                this.linkSideVector(first);
-            const secondVector =
-                this.linkSideVector(second);
-            const firstScore =
-                firstVector.x * direction.x
-                + firstVector.y * direction.y;
-            const secondScore =
-                secondVector.x * direction.x
-                + secondVector.y * direction.y;
-
-            return secondScore - firstScore;
-        });
-    }
-
-    linkLeadIsClear(
-        deviceId,
-        position,
-        side,
-        positions,
-    ) {
-        const anchor = this.linkAnchor(
-            position,
-            {
-                deviceId,
-                side,
-                offset: 0,
-            },
-        );
-        const lead = this.linkLead(anchor, side);
-        const segment = {
-            source: anchor,
-            target: lead,
-        };
-        const padding = 8;
-
-        return Object.entries(positions).every(
-            ([otherDeviceId, otherPosition]) => {
-                if (otherDeviceId === deviceId) {
-                    return true;
-                }
-
-                if (this.isDeviceHidden(otherDeviceId)) {
-                    return true;
-                }
-
-                return !this.linkSegmentIntersectsObstacle(
-                    segment,
-                    {
-                        left:
-                            otherPosition.x
-                            - this.deviceDimensions(
-                                otherDeviceId,
-                            ).width / 2
-                            - padding,
-                        right:
-                            otherPosition.x
-                            + this.deviceDimensions(
-                                otherDeviceId,
-                            ).width / 2
-                            + padding,
-                        top:
-                            otherPosition.y
-                            - this.deviceDimensions(
-                                otherDeviceId,
-                            ).height / 2
-                            - padding,
-                        bottom:
-                            otherPosition.y
-                            + this.deviceDimensions(
-                                otherDeviceId,
-                            ).height / 2
-                            + padding,
-                    },
-                );
-            },
-        );
-    }
-
-    linkAnchor(position, endpointRouting) {
-        const offset = endpointRouting.offset ?? 0;
-        const dimensions = this.deviceDimensions(
-            endpointRouting.deviceId,
-        );
-
-        if (endpointRouting.side === "top") {
-            return {
-                x: position.x + offset,
-                y:
-                    position.y
-                    - dimensions.height / 2,
-            };
-        }
-
-        if (endpointRouting.side === "bottom") {
-            return {
-                x: position.x + offset,
-                y:
-                    position.y
-                    + dimensions.height / 2,
-            };
-        }
-
-        if (endpointRouting.side === "left") {
-            return {
-                x:
-                    position.x
-                    - dimensions.width / 2,
-                y: position.y + offset,
-            };
-        }
-
-        return {
-            x:
-                position.x
-                + dimensions.width / 2,
-            y: position.y + offset,
-        };
-    }
-
-    linkLead(anchor, side) {
-        const vector = this.linkSideVector(side);
-
-        return {
-            x:
-                anchor.x
-                + vector.x * TopologyCanvas.ROUTE_LEAD,
-            y:
-                anchor.y
-                + vector.y * TopologyCanvas.ROUTE_LEAD,
-        };
-    }
-
-    linkSideVector(side) {
-        const vectors = {
-            top: {x: 0, y: -1},
-            right: {x: 1, y: 0},
-            bottom: {x: 0, y: 1},
-            left: {x: -1, y: 0},
-        };
-
-        return vectors[side] ?? vectors.right;
-    }
-
-    linkCoordinates(
-        sourcePosition,
-        targetPosition,
-        routing = null,
-    ) {
-        if (routing?.path) {
-            const source = this.linkAnchor(
-                sourcePosition,
-                routing.source,
-            );
-            const target = this.linkAnchor(
-                targetPosition,
-                routing.target,
-            );
-
-            return {
-                sourceX: source.x,
-                sourceY: source.y,
-                targetX: target.x,
-                targetY: target.y,
-                labelX: (source.x + target.x) / 2,
-                labelY: (source.y + target.y) / 2,
-                path: routing.path,
-            };
-        }
-
-        const deltaX =
-            targetPosition.x - sourcePosition.x;
-        const deltaY =
-            targetPosition.y - sourcePosition.y;
-
-        const mostlyVertical =
-            Math.abs(deltaY) >= Math.abs(deltaX);
-
-        if (mostlyVertical) {
-            const direction = Math.sign(deltaY) || 1;
-            const sourceDimensions =
-                this.deviceDimensions(sourcePosition.deviceId);
-            const targetDimensions =
-                this.deviceDimensions(targetPosition.deviceId);
-            const sourceX = sourcePosition.x;
-            const sourceY =
-                sourcePosition.y
-                + (
-                    direction
-                    * sourceDimensions.height
-                    / 2
-                );
-            const targetX = targetPosition.x;
-            const targetY =
-                targetPosition.y
-                - (
-                    direction
-                    * targetDimensions.height
-                    / 2
-                );
-            const middleY = (sourceY + targetY) / 2;
-
-            return {
-                sourceX,
-                sourceY,
-                targetX,
-                targetY,
-                labelX: (sourceX + targetX) / 2,
-                labelY: middleY,
-                path: [
-                    `M ${sourceX} ${sourceY}`,
-                    `C ${sourceX} ${middleY}`,
-                    `${targetX} ${middleY}`,
-                    `${targetX} ${targetY}`,
-                ].join(" "),
-            };
-        }
-
-        const direction = Math.sign(deltaX) || 1;
-        const sourceDimensions =
-            this.deviceDimensions(sourcePosition.deviceId);
-        const targetDimensions =
-            this.deviceDimensions(targetPosition.deviceId);
-        const sourceX =
-            sourcePosition.x
-            + (
-                direction
-                * sourceDimensions.width
-                / 2
-            );
-        const sourceY = sourcePosition.y;
-        const targetX =
-            targetPosition.x
-            - (
-                direction
-                * targetDimensions.width
-                / 2
-            );
-        const targetY = targetPosition.y;
-        const middleX = (sourceX + targetX) / 2;
-
-        return {
-            sourceX,
-            sourceY,
-            targetX,
-            targetY,
-            labelX: middleX,
-            labelY: (sourceY + targetY) / 2,
-            path: [
-                `M ${sourceX} ${sourceY}`,
-                `C ${middleX} ${sourceY}`,
-                `${middleX} ${targetY}`,
-                `${targetX} ${targetY}`,
-            ].join(" "),
-        };
-    }
-
     renderDevices(svg, devices, positions) {
         const layer = svg.querySelector(
             ".topology-canvas__devices",
+        );
+        const chassisLayer = svg.querySelector(
+            ".topology-canvas__units",
         );
 
         for (const [order, device] of devices.entries()) {
@@ -3175,7 +2390,10 @@ class TopologyCanvas {
                 order,
             );
 
-            layer.append(renderedDevice);
+            const unit = this.schematic
+                .nodes[device.device_id]?.variant === "unit";
+
+            (unit ? chassisLayer : layer).append(renderedDevice);
         }
     }
 
@@ -3278,11 +2496,13 @@ class TopologyCanvas {
             height,
         );
         const tile = this.createIconNodeTile(geometry);
-        const icon = this.createDeviceIcon(
-            device.kind,
-            compact,
-            geometry,
-        );
+        const icon = geometry.iconSize
+            ? this.createDeviceIcon(
+                device.kind,
+                compact,
+                geometry,
+            )
+            : null;
         const label = this.createDeviceLabel(
             device.label,
             compact,
@@ -3301,7 +2521,10 @@ class TopologyCanvas {
                 device,
             );
 
-        group.classList.add("topology-device--icon-node");
+        group.classList.add(
+            "topology-device--icon-node",
+            `topology-device--${geometry.variant}`,
+        );
         card.classList.add("topology-device__hit-area");
         card.removeAttribute("filter");
 
@@ -3310,8 +2533,11 @@ class TopologyCanvas {
             halo,
             card,
             tile,
-            icon,
+            ...(icon ? [icon] : []),
             label,
+            ...(geometry.variant === "unit"
+                ? [this.createUnitSubtitle(device, geometry)]
+                : []),
             healthIndicator,
             ...(presenceIndicator
                 ? [presenceIndicator]
@@ -3346,6 +2572,17 @@ class TopologyCanvas {
             },
         );
         return group;
+    }
+
+    createUnitSubtitle(device, geometry) {
+        const text = this.createSvgElement("text");
+
+        text.classList.add("topology-device__subtitle");
+        text.setAttribute("x", geometry.labelX);
+        text.setAttribute("y", geometry.labelY + 18);
+        text.textContent = this.formatKind(device.kind);
+
+        return text;
     }
 
     deviceMotionDelay(deviceId) {
@@ -3455,8 +2692,8 @@ class TopologyCanvas {
         group.setAttribute(
             "transform",
             geometry
-                ? `translate(${geometry.tileX + geometry.tile - 3} `
-                    + `${geometry.tileY + geometry.tile - 3})`
+                ? `translate(${geometry.presenceX} `
+                    + `${geometry.presenceY})`
                 : compact
                     ? "translate(106 21)"
                     : "translate(198 25)",
@@ -3502,12 +2739,18 @@ class TopologyCanvas {
         const halo = this.createSvgElement("rect");
 
         halo.classList.add("topology-device__halo");
-        halo.setAttribute("x", geometry.tileX - 7);
-        halo.setAttribute("y", geometry.tileY - 7);
-        halo.setAttribute("width", geometry.tile + 14);
-        halo.setAttribute("height", geometry.tile + 14);
-        halo.setAttribute("rx", 22);
-        halo.setAttribute("ry", 22);
+        halo.setAttribute("x", geometry.tileX - geometry.haloPad);
+        halo.setAttribute("y", geometry.tileY - geometry.haloPad);
+        halo.setAttribute(
+            "width",
+            geometry.tileWidth + 2 * geometry.haloPad,
+        );
+        halo.setAttribute(
+            "height",
+            geometry.tileHeight + 2 * geometry.haloPad,
+        );
+        halo.setAttribute("rx", geometry.haloRadius);
+        halo.setAttribute("ry", geometry.haloRadius);
 
         return halo;
     }
@@ -3518,10 +2761,10 @@ class TopologyCanvas {
         tile.classList.add("topology-device__tile");
         tile.setAttribute("x", geometry.tileX);
         tile.setAttribute("y", geometry.tileY);
-        tile.setAttribute("width", geometry.tile);
-        tile.setAttribute("height", geometry.tile);
-        tile.setAttribute("rx", 16);
-        tile.setAttribute("ry", 16);
+        tile.setAttribute("width", geometry.tileWidth);
+        tile.setAttribute("height", geometry.tileHeight);
+        tile.setAttribute("rx", geometry.tileRadius);
+        tile.setAttribute("ry", geometry.tileRadius);
 
         return tile;
     }
@@ -3578,7 +2821,7 @@ class TopologyCanvas {
         );
         group.setAttribute(
             "transform",
-            `translate(${geometry.centerX - width / 2} `
+            `translate(${geometry.clusterX - width / 2} `
             + `${geometry.clusterY})`,
         );
 
@@ -3721,9 +2964,17 @@ class TopologyCanvas {
         }
 
         if (geometry) {
-            text.setAttribute("x", geometry.centerX);
+            text.setAttribute("x", geometry.labelX);
             text.setAttribute("y", geometry.labelY);
-            text.setAttribute("text-anchor", "middle");
+
+            if (geometry.labelAnchor === "middle") {
+                text.setAttribute("text-anchor", "middle");
+            }
+
+            if (geometry.variant === "chip") {
+                text.dataset.wrap = "true";
+            }
+
             text.dataset.maxWidth = String(
                 geometry.labelMaxWidth,
             );
@@ -3774,6 +3025,11 @@ class TopologyCanvas {
             || measuredWidth <= maximumWidth
             || measuredWidth <= 0
         ) {
+            return;
+        }
+
+        if (text.dataset.wrap === "true") {
+            this.wrapDeviceLabel(text, fullLabel, maximumWidth);
             return;
         }
 
@@ -3831,6 +3087,56 @@ class TopologyCanvas {
             ...characters.slice(0, lowerBound),
             "…",
         ].join("");
+    }
+
+    /**
+     * Break a radio client name on two lines before truncating it.
+     */
+    wrapDeviceLabel(text, fullLabel, maximumWidth) {
+        const words = fullLabel.split(/(?<=[\s-])/);
+        const fits = (value) => {
+            text.textContent = value;
+
+            return text.getComputedTextLength() <= maximumWidth;
+        };
+        let first = words.shift() ?? "";
+
+        while (words.length > 0 && fits((first + words[0]).trim())) {
+            first += words.shift();
+        }
+
+        let second = words.join("").trim();
+
+        if (second && !fits(second)) {
+            const characters = Array.from(second);
+
+            do {
+                characters.pop();
+            } while (
+                characters.length > 0
+                && !fits(`${characters.join("")}…`)
+            );
+
+            second = `${characters.join("")}…`;
+        }
+
+        const baseline = Number(text.getAttribute("y"));
+        const lines = [first.trim(), second].filter(Boolean);
+
+        text.textContent = "";
+        lines.forEach((line, index) => {
+            const span = this.createSvgElement("tspan");
+
+            span.setAttribute("x", text.getAttribute("x"));
+            span.setAttribute(
+                "y",
+                lines.length === 1
+                    ? baseline
+                    : baseline - 8 + index * 16,
+            );
+            span.textContent = line;
+            text.append(span);
+        });
     }
 
     createDeviceDetail(device) {
@@ -3941,8 +3247,7 @@ class TopologyCanvas {
         );
         group.setAttribute(
             "transform",
-            `translate(${geometry.tileX + geometry.tile - 3} `
-            + `${geometry.tileY + 3})`,
+            `translate(${geometry.badgeX} ${geometry.badgeY})`,
         );
 
         background.classList.add(
