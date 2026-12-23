@@ -655,9 +655,15 @@ class ObservationStore:
             )
             self._connection.commit()
         except sqlite3.IntegrityError as error:
+            # The failed INSERT opened a transaction: left open, it would lock
+            # the database for the incident store until the next observation.
+            self._connection.rollback()
             raise DuplicateObservationError(
                 f"Observation {observation.observation_id} already exists."
             ) from error
+        except Exception:
+            self._connection.rollback()
+            raise
 
     def _sqlite_history(
         self,

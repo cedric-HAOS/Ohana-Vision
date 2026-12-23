@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from threading import RLock
 from time import monotonic
 from typing import Protocol
+from uuid import UUID
 
 from ohana_vision.domain.incident import IncidentTransition
 from ohana_vision.domain.observation import Observation
@@ -54,6 +55,9 @@ class IncidentStoreProtocol(Protocol):
 
     def process(self, observation: Observation) -> IncidentTransition | None:
         """Apply one observation to the incident lifecycle."""
+
+    def is_processed(self, observation_id: UUID) -> bool:
+        """Return whether an observation already went through the lifecycle."""
 
 
 @dataclass(slots=True)
@@ -145,7 +149,15 @@ class ObservationProcessor:
                 else self.infrastructure_timeline
             )
 
-            self.observation_store.add(observation)
+            try:
+                self.observation_store.add(observation)
+            except DuplicateObservationError:
+                if self.incident_store is None or self.incident_store.is_processed(
+                    observation.observation_id
+                ):
+                    raise
+                # An earlier delivery stored it, then failed before its incident
+                # (locked database): this resend finishes the work.
             incident_transition = (
                 self.incident_store.process(observation)
                 if self.incident_store is not None

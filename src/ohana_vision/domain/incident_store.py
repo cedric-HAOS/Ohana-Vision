@@ -71,6 +71,11 @@ class IncidentStore:
 
             return transition
 
+    def is_processed(self, observation_id: UUID) -> bool:
+        """Return whether an observation already went through the lifecycle."""
+        with self._lock:
+            return self._was_processed(observation_id)
+
     def rebuild(self, observations: Iterable[Observation]) -> None:
         """Replay observations not yet reflected in persistent incidents."""
         for observation in sorted(

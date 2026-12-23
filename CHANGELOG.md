@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Incidents : une observation enregistrée dont le traitement d'incident avait échoué (base verrouillée) est reprise dès que l'Agent la renvoie. Vision la prenait pour un simple doublon et l'incident ne s'ouvrait, ou ne se fermait, qu'à son redémarrage.
+- Observations : la réception d'un doublon ne laisse plus de transaction ouverte, qui empêchait d'acquitter ou de mettre en sourdine un incident jusqu'à l'observation suivante.
+
 ## [1.51.0] — 2026-12-21 — Carte de l'infrastructure
 
 - Carte de l'infrastructure : elle devient un schéma de câblage. Les switches et la box sont des blocs avec un port par câble, le tronc descend à gauche, les équipements pendent sous leur port et les clients Wi-Fi et Z-Wave sont listés par leur nom à côté de leur borne. Le débit est écrit à côté de chaque câble.

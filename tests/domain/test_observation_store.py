@@ -421,3 +421,19 @@ def test_sqlite_startup_memory_is_bounded_for_a_one_gib_host(
     assert store.observation_count == 50_000
     assert peak < 16 * 1024 * 1024
     store.close()
+
+
+def test_duplicate_does_not_leave_the_database_locked(tmp_path: Path) -> None:
+    database = tmp_path / "vision.db"
+    store = ObservationStore(database)
+    stored = store.add(make_observation())
+    with pytest.raises(DuplicateObservationError):
+        store.add(stored)
+
+    other = sqlite3.connect(database, timeout=0)
+    try:
+        other.execute("CREATE TABLE writable (value INTEGER)")
+        other.commit()
+    finally:
+        other.close()
+        store.close()

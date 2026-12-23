@@ -1,13 +1,16 @@
 """Tests for the observation processing pipeline."""
 
-from dataclasses import dataclass, field
+import sqlite3
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 
 from ohana_vision.domain.health import HealthStatus
+from ohana_vision.domain.incident_store import IncidentStore
 from ohana_vision.domain.observation import Observation
+from ohana_vision.domain.observation_store import ObservationStore
 from ohana_vision.runtime import (
     BackendRuntime,
     BackendRuntimeState,
@@ -467,3 +470,38 @@ def test_processor_stores_device_presence_without_updating_health() -> None:
     assert (
         processor.latest_observation(capability_id="network.reachable") is observation
     )
+
+
+def test_resend_opens_the_incident_a_locked_database_had_lost(tmp_path) -> None:
+    observation_store = ObservationStore(tmp_path / "vision.db")
+    incident_store = IncidentStore(tmp_path / "vision.db")
+    runtime = BackendRuntime()
+    runtime.start()
+    processor = ObservationProcessor(
+        runtime=runtime,
+        observation_store=observation_store,
+        incident_store=incident_store,
+        timeline_engine=TimelineEngine(),
+    )
+    observation = replace(make_observation(), status=HealthStatus.UNAVAILABLE)
+    apply = incident_store.process
+
+    def locked(_observation: Observation) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    incident_store.process = locked
+    with pytest.raises(sqlite3.OperationalError):
+        processor.process(observation)
+    incident_store.process = apply
+
+    resent = processor.process(observation)
+    repeated = processor.process(observation)
+
+    assert resent.accepted and resent.incident_updated and resent.status_changed
+    assert repeated.accepted and not repeated.incident_updated
+    (incident,) = incident_store.list()
+    assert incident.occurrence_count == 1
+    assert observation_store.observation_count == 1
+    assert processor.latest_observation(capability_id="dns") == observation
+    observation_store.close()
+    incident_store.close()
