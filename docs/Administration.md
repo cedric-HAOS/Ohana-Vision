@@ -31,6 +31,29 @@ mêmes refus que depuis la page « Mise à jour système ».
 Les onglets indisponibles sont désactivés selon les capacités réellement
 annoncées par l'Agent.
 
+## Requêtes refusées par Vision
+
+Vision n'a pas de connexion : tout appareil du réseau local peut l'ouvrir et
+l'administrer. Elle refuse en revanche, avec le statut 403, ce qu'un autre site
+lui envoie à travers le navigateur :
+
+- une action (`POST`, `PUT`, `DELETE`) ou un WebSocket dont l'en-tête `Origin`
+  ne correspond pas à l'adresse de Vision ;
+- toute requête faite sous un nom de domaine public. Les adresses IP, les noms
+  sans point et les noms en `.lan`, `.local`, `.internal`, `.localhost` et
+  `.home.arpa` sont acceptés.
+
+Vision ne peut pas non plus être affichée dans un cadre d'un autre site. Les
+programmes (Agent, Home Assistant, Installer) n'envoient pas d'`Origin` et ne
+sont pas concernés.
+
+Pour ouvrir Vision avec un nom de domaine public, le déclarer dans `vision.yaml` :
+
+```yaml
+web:
+  allowed_hosts: [vision.example.com]
+```
+
 ## Administrer le réseau d’INFRA-01
 
 La page **Réseau Agent** lit l’état NetworkManager exposé par Agent :

@@ -9,6 +9,9 @@ server:
 
 web:
   documentation_enabled: false
+  # Adresses IP et noms locaux (.lan, .local) sont toujours acceptés. Ajouter ici un
+  # nom de domaine public seulement si Vision est ouverte avec ce nom.
+  # allowed_hosts: [vision.example.com]
 
 storage:
   database_path: /var/lib/ohana-vision/vision.db

@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Sécurité : une page d'un autre site, ouverte sur un appareil de la maison, ne peut plus agir sur Vision (redémarrage, réparation, configuration) ni ouvrir son WebSocket. Un nom de domaine public pointé vers INFRA-01 est refusé, sauf s'il est déclaré dans `web.allowed_hosts`. Vision ne s'affiche plus dans un cadre d'un autre site. L'Agent, Home Assistant et l'Installer ne sont pas concernés.
 - Incidents : une observation enregistrée dont le traitement d'incident avait échoué (base verrouillée) est reprise dès que l'Agent la renvoie. Vision la prenait pour un simple doublon et l'incident ne s'ouvrait, ou ne se fermait, qu'à son redémarrage.
 - Observations : la réception d'un doublon ne laisse plus de transaction ouverte, qui empêchait d'acquitter ou de mettre en sourdine un incident jusqu'à l'observation suivante.
 

@@ -16,6 +16,7 @@ from ohana_vision.web.api.topology_router import (
     router as topology_router,
 )
 from ohana_vision.web.application_context import ApplicationContext
+from ohana_vision.web.request_guard import CrossSiteRequestGuard
 from ohana_vision.web.routers import (
     api_router,
     root_router,
@@ -106,6 +107,11 @@ def create_app(
         label="Infrastructure non configurée",
     )
 
+    app.add_middleware(
+        CrossSiteRequestGuard,
+        allowed_hosts=resolved_configuration.web.allowed_hosts,
+    )
+    # Added last, so it wraps the guard and logs its refusals too.
     app.add_middleware(RefusedRequestLogger)
 
     app.state.configuration = resolved_configuration
