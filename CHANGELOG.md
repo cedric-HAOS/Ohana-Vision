@@ -2,6 +2,8 @@
 
 ## Non publié
 
+## [1.52.0] — 2026-12-23 — Accueil
+
 - Accueil : sur un écran étroit, comme un téléphone, la carte ne s'allonge plus sans fin (défaut apparu avec la 1.51.0).
 - Entretien : le code jamais branché est retiré (`connector`, `health`, `projection`, les états du domaine et des fonctions inutilisées de l'interface).
 - Entretien : la carte de l'infrastructure est répartie en cinq scripts, sans changement de comportement.
