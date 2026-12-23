@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from ohana_vision.web import create_app
 
+from .canvas_source import CANVAS_SCRIPTS, get_canvas
+
 CONFIGURATION_MODULE_PATTERN = re.compile(r'from "\./(configuration/\w+\.js)"')
 
 
@@ -135,7 +137,7 @@ def test_topology_canvas_javascript_is_available() -> None:
     """The topology canvas component must be served."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "javascript" in response.headers["content-type"]
@@ -1253,7 +1255,7 @@ def test_topology_refreshes_status_without_reloading_definition() -> None:
 
 def test_topology_canvas_updates_realtime_statuses_in_place() -> None:
     """Status changes must not replay the canvas entrance animations."""
-    response = make_client().get("/ui/topology_canvas.js")
+    response = get_canvas(make_client())
 
     assert response.status_code == 200
     assert "updateStatus(" in response.text
@@ -1916,17 +1918,6 @@ def test_timeline_controller_tracks_periods() -> None:
     assert "node.periods" in response.text
 
 
-def test_timeline_controller_exposes_loaded_periods() -> None:
-    """Timeline controller must expose loaded periods."""
-    response = make_client().get(
-        "/ui/timeline.js",
-    )
-
-    assert response.status_code == 200
-
-    assert "getPeriods()" in response.text
-
-
 def test_timeline_controller_uses_api_node_groups() -> None:
     """Timeline controller must consume node groups from the API."""
     response = make_client().get(
@@ -2133,7 +2124,7 @@ def test_frontend_contains_no_console_logging() -> None:
         "/ui/timeline.js",
         "/ui/timeline_period.js",
         "/ui/topology.js",
-        "/ui/topology_canvas.js",
+        *CANVAS_SCRIPTS,
         "/ui/utils.js",
         "/ui/websocket.js",
     ]
@@ -2642,7 +2633,7 @@ def test_topology_uses_official_equipment_icons() -> None:
     """Topology cards must map device kinds to local official icons."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "deviceIconPath" in response.text

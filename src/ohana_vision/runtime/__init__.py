@@ -13,7 +13,6 @@ from ohana_vision.runtime.observation_processor import (
 from ohana_vision.runtime.processing_result import ProcessingResult
 from ohana_vision.runtime.runtime_snapshot import RuntimeSnapshot
 from ohana_vision.runtime.runtime_statistics import RuntimeStatistics
-from ohana_vision.runtime.timeline_runtime import TimelineRuntime
 
 __all__ = [
     "BackendRuntime",
@@ -24,6 +23,5 @@ __all__ = [
     "ProcessingResult",
     "RuntimeSnapshot",
     "RuntimeStatistics",
-    "TimelineRuntime",
     "TimelineEngineProtocol",
 ]

@@ -34,22 +34,16 @@ Cette séparation garantit une architecture simple, testable et évolutive.
        Snapshot d'infrastructure       Observations
                     │                       │
                     ▼                       ▼
-       InfrastructureMapper        ObservationStore
-                    │                 │           │
-                    ▼                 ▼           ▼
-                Topology      ProjectionEngine  TimelineEngine
-                                      │           │
-                                      ▼           ▼
-                         InfrastructureState  InfrastructureTimeline
-                                      │
-                                      ▼
-                                 HealthEngine
-                                      │
-                                      ▼
-                                  HealthReport
-                                      │
-                                      ▼
-                          Backend REST / Interface Web
+       InfrastructureMapper       ObservationProcessor
+                    │              │        │        │
+                    ▼              ▼        ▼        ▼
+                Topology  ObservationStore  │  TimelineEngine
+                    │              │        ▼        │
+                    │              │  IncidentStore  │
+                    │              │        │        │
+                    └──────────────┴───┬────┴────────┘
+                                       ▼
+                      Backend REST / WebSocket / Interface Web
 ```
 
 Chaque composant possède une responsabilité clairement définie.
@@ -93,44 +87,13 @@ Le store permet notamment :
 
 ---
 
-# Projection Engine
+# IncidentStore
 
-Le `ProjectionEngine` reconstruit l'état courant de l'infrastructure.
-
-Il répond à la question :
-
-> Quel est le dernier état connu de l'infrastructure ?
-
-Le moteur transforme les observations en objets métier :
-
-* `CapabilityState`
-* `ServiceState`
-* `NodeState`
-* `InfrastructureState`
-
-La projection représente uniquement les faits connus.
-
-Elle ne contient aucune logique métier d'interprétation.
-
----
-
-# Health Engine
-
-Le `HealthEngine` interprète les projections.
+L'`IncidentStore` ouvre, met à jour et clôt les incidents à partir des observations.
 
 Il répond à la question :
 
-> Quelle est la santé de l'infrastructure ?
-
-Contrairement au `ProjectionEngine`, il applique des règles métier telles que :
-
-* la criticité ;
-* l'obsolescence des observations (*stale*) ;
-* la propagation des incidents.
-
-Son résultat est un `HealthReport` indépendant des projections.
-
-Cette séparation permet de faire évoluer les politiques de santé sans modifier les observations ni les projections.
+> Qu'est-ce qui ne va pas, et depuis quand ?
 
 ---
 
@@ -183,24 +146,9 @@ Elle constitue la source de vérité de l'état mesuré.
 
 ---
 
-## Projection
+## Incident
 
-La projection représente le dernier état connu.
-
-Elle est composée de :
-
-* `CapabilityState`
-* `ServiceState`
-* `NodeState`
-* `InfrastructureState`
-
----
-
-## Santé
-
-La santé représente l'interprétation métier de la projection.
-
-Elle est encapsulée dans un `HealthReport`.
+Un incident représente un problème ouvert par une observation et clos par une autre.
 
 ---
 
@@ -222,15 +170,9 @@ Responsable du stockage.
 
 ---
 
-## ProjectionEngine
+## IncidentStore
 
-Responsable de la reconstruction de l'état.
-
----
-
-## HealthEngine
-
-Responsable de l'évaluation métier.
+Responsable du suivi des incidents.
 
 ---
 
@@ -242,33 +184,13 @@ Responsable de la reconstruction temporelle.
 
 # Dépendances
 
-Les dépendances entre moteurs sont strictement unidirectionnelles.
-
-```text
-InfrastructureMapper ───────────────► Topology
-
-ObservationStore
-        │
-        ├──────────────┐
-        │              │
-        ▼              ▼
-ProjectionEngine   TimelineEngine
-        │
-        ▼
-HealthEngine
-```
-
-Le `TimelineEngine` ne dépend pas du `HealthEngine`.
-
-Le `HealthEngine` ne dépend pas du `TimelineEngine`.
-
-Cette indépendance permet de les utiliser séparément selon les besoins.
+L'`ObservationProcessor` transmet chaque observation à l'`ObservationStore`, à l'`IncidentStore` et au `TimelineEngine`. Ces trois composants ne dépendent pas les uns des autres.
 
 ---
 
 # Backend REST
 
-L'API REST expose les contrats d'ingestion et les objets projetés par le backend.
+L'API REST expose les contrats d'ingestion et les objets produits par le backend.
 
 Elle ne déplace aucune logique métier dans les routeurs. Ceux-ci assurent principalement :
 
@@ -276,7 +198,7 @@ Elle ne déplace aucune logique métier dans les routeurs. Ceux-ci assurent prin
 * l'ingestion du snapshot d'infrastructure ;
 * l'ingestion des observations ;
 * la publication de la topologie ;
-* la publication des projections, rapports de santé et timelines ;
+* la publication des observations, incidents et timelines ;
 * l'exposition de l'état du runtime.
 
 ---
@@ -313,7 +235,7 @@ Vision :
 
 * valide et projette le snapshot ;
 * conserve les observations ;
-* calcule les états, la santé et les périodes ;
+* suit les incidents et les périodes ;
 * expose les résultats à l'interface.
 
 Cette séparation permet de faire évoluer les deux projets indépendamment tout en conservant une source de vérité unique.
@@ -328,8 +250,7 @@ La version 1.1.0 dispose notamment de :
 * Infrastructure Mapper ;
 * Topology Models ;
 * Observation Store ;
-* Projection Engine ;
-* Health Engine ;
+* Incident Store ;
 * Timeline Engine ;
 * API REST ;
 * WebSocket ;

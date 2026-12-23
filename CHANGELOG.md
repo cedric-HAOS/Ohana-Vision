@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Accueil : sur un écran étroit, comme un téléphone, la carte ne s'allonge plus sans fin (défaut apparu avec la 1.51.0).
+- Entretien : le code jamais branché est retiré (`connector`, `health`, `projection`, les états du domaine et des fonctions inutilisées de l'interface).
+- Entretien : la carte de l'infrastructure est répartie en cinq scripts, sans changement de comportement.
 - Base des observations : deux index en double sont supprimés au premier démarrage, soit environ un quart du fichier et moins d'écritures sur la carte SD. La place est rendue par tranches de 16 Mo à chaque purge.
 - Démarrage plus rapide : le dernier état de chaque capacité est lu dans l'index, sans parcourir tout l'historique.
 - Le nombre d'observations n'est plus recompté dans toute la base à chaque observation reçue.

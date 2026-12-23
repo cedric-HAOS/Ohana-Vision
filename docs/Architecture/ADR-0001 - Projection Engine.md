@@ -1,5 +1,7 @@
 # ADR-0001 — Projection Engine
 
+> **Code retiré le 23 décembre 2026.** Cette décision reste pour l'historique : ce moteur n'a jamais été branché dans Vision. L'état courant vient de `ObservationStore`, les incidents d'`IncidentStore`.
+
 ## Statut
 
 Accepté

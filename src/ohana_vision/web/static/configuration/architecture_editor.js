@@ -780,59 +780,6 @@ export const ArchitectureEditorMethods = {
         }
     },
 
-    editNewLink() {
-        const devices =
-            this.infrastructure.topology.devices;
-
-        if (devices.length < 2) {
-            showError(
-                this.elements.error,
-                "Deux équipements sont nécessaires "
-                + "pour créer une liaison.",
-            );
-            return;
-        }
-
-        this.selectArchitectureEditor(
-            "link",
-            "",
-            "Nouvelle liaison",
-            "Relier deux équipements",
-        );
-        this.setValue(
-            "architecture-link-label",
-            "",
-        );
-        this.setValue(
-            "architecture-link-source",
-            devices[0].id,
-        );
-        this.setValue(
-            "architecture-link-target",
-            devices[1].id,
-        );
-        this.setValue(
-            "architecture-link-kind",
-            "ethernet",
-        );
-        this.setValue(
-            "architecture-link-direction",
-            "bidirectional",
-        );
-        this.setValue(
-            "architecture-link-bandwidth",
-            "",
-        );
-        this.setValue(
-            "architecture-link-source-port",
-            "",
-        );
-        this.setValue(
-            "architecture-link-target-port",
-            "",
-        );
-    },
-
     selectArchitectureEditor(
         mode,
         id,

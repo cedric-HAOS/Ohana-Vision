@@ -49,8 +49,11 @@
     pointer-events: none;
 }
 
+/* Out of the flow: the map follows its container and never sizes it. Otherwise,
+   on narrow screens, each fit made the page taller, which triggered a new fit. */
 .topology-canvas {
-    position: relative;
+    position: absolute;
+    inset: 0;
     z-index: 1;
     display: block;
     width: 100%;

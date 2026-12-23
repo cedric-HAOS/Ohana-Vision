@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 
 from ohana_vision.web import create_app
 
+from .canvas_source import get_canvas
+
 
 def make_client() -> TestClient:
     """Create an Ohana-Vision application client."""
@@ -14,7 +16,7 @@ def test_topology_canvas_uses_svg() -> None:
     """The topology canvas must render an SVG document."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert '"http://www.w3.org/2000/svg"' in response.text
@@ -25,7 +27,7 @@ def test_topology_canvas_renders_curved_links() -> None:
     """The topology canvas must render curved topology links."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "renderLinks(" in response.text
@@ -38,7 +40,7 @@ def test_topology_canvas_delegates_placement_to_the_schematic() -> None:
     """The wiring diagram must be placed by its own module, loaded first."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     schematic = client.get("/ui/topology_schematic.js")
     page = client.get("/ui/")
 
@@ -53,7 +55,7 @@ def test_topology_canvas_does_not_render_link_connectors() -> None:
     """Links must join device cards without endpoint circles."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "createLinkConnector(" not in response.text
@@ -64,7 +66,7 @@ def test_topology_canvas_renders_devices() -> None:
     """The topology canvas must render topology devices."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "renderDevices(" in response.text
@@ -76,7 +78,7 @@ def test_topology_canvas_prefers_physical_layout() -> None:
     """The topology canvas must prefer the physical layout."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert 'layout.kind === "physical"' in response.text
@@ -86,7 +88,7 @@ def test_topology_canvas_waits_for_agent_configuration() -> None:
     """The empty topology must explain that Agent has not synchronized yet."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "En attente de la configuration transmise par Ohana-Agent." in response.text
@@ -96,7 +98,7 @@ def test_topology_canvas_skips_unpositioned_elements() -> None:
     """Elements without layout positions must be safely ignored."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "if (!sourcePosition || !targetPosition)" in response.text
@@ -107,23 +109,18 @@ def test_topology_canvas_renders_device_icons() -> None:
     """The topology canvas must render icons by device kind."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "createDeviceIcon(" in response.text
-    assert "createInternetIcon(" in response.text
-    assert "createRouterIcon(" in response.text
-    assert "createSwitchIcon(" in response.text
-    assert "createAccessPointIcon(" in response.text
-    assert "createHomeIcon(" in response.text
-    assert "createComputerIcon(" in response.text
+    assert "deviceIconPath(kind)" in response.text
 
 
 def test_topology_canvas_writes_speed_and_port_on_each_cable() -> None:
     """Wired links must show their capacity and their chassis ports."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert '"topology-link__speed"' in canvas.text
@@ -149,7 +146,7 @@ def test_topology_canvas_uses_device_metadata() -> None:
     """Device cards must use topology metadata for details."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "device.metadata?.role" in response.text
@@ -159,7 +156,7 @@ def test_topology_canvas_applies_device_health() -> None:
     """The topology canvas must apply health to device cards."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "deviceStatus(" in response.text
@@ -172,7 +169,7 @@ def test_topology_canvas_renders_network_presence() -> None:
     """Addressable devices must expose a discrete presence indicator."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert response.status_code == 200
@@ -192,7 +189,7 @@ def test_topology_canvas_applies_link_health() -> None:
     """The topology canvas must derive health for links."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "linkHealth(" in response.text
@@ -203,7 +200,7 @@ def test_topology_canvas_supports_domain_health_statuses() -> None:
     """The canvas must support every domain health status."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert '"healthy"' in response.text
@@ -216,7 +213,7 @@ def test_topology_canvas_supports_device_selection() -> None:
     """Topology devices must support pointer selection."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "onDeviceSelected" in response.text
@@ -229,7 +226,7 @@ def test_topology_canvas_supports_keyboard_selection() -> None:
     """Topology devices must be selectable with the keyboard."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert '"Enter"' in response.text
@@ -276,7 +273,7 @@ def test_topology_canvas_supports_zoom() -> None:
     """The topology canvas must support controlled zoom."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "zoomIn(" in response.text
@@ -290,7 +287,7 @@ def test_topology_canvas_supports_pan() -> None:
     """The topology canvas must support pointer panning."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "handlePointerDown(" in response.text
@@ -303,7 +300,7 @@ def test_topology_canvas_supports_wheel_navigation() -> None:
     """The topology canvas must support mouse wheel zoom."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "handleWheel(" in response.text
@@ -315,7 +312,7 @@ def test_topology_canvas_can_reset_view() -> None:
     """The topology canvas must restore its initial viewport."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "resetView(" in response.text
@@ -326,7 +323,7 @@ def test_topology_canvas_can_fit_content_to_viewport() -> None:
     """The topology canvas must fit devices to the visible area."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "contentBounds(" in response.text
@@ -361,7 +358,7 @@ def test_topology_canvas_derives_fiber_and_bandwidth_styles() -> None:
     """Links must expose fibre and negotiated Ethernet capacities."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "linkVisualKind(link)" in response.text
@@ -412,7 +409,7 @@ def test_topology_canvas_renders_only_directional_arrows() -> None:
     """Only genuinely directional links must display an arrow."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "createDirectionMarker(" in response.text
@@ -427,7 +424,7 @@ def test_topology_canvas_applies_derived_link_health() -> None:
     """Rendered links must receive their derived endpoint health."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "this.linkHealth(routedLink.link)" in response.text
@@ -437,10 +434,10 @@ def test_topology_canvas_renders_health_halos() -> None:
     """Device cards must expose a health halo layer."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
-    assert "createDeviceHalo(" in response.text
+    assert "createIconNodeHalo(" in response.text
     assert '"topology-device__halo"' in response.text
 
 
@@ -448,7 +445,7 @@ def test_topology_canvas_focuses_connected_path() -> None:
     """Selecting a device must highlight its direct topology path."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "sourceDeviceId" in response.text
@@ -475,7 +472,7 @@ def test_topology_canvas_staggers_animation_order() -> None:
     """Topology elements must expose a stable animation order."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert '"--topology-order"' in response.text
@@ -515,7 +512,7 @@ def test_topology_canvas_supports_pinch_zoom() -> None:
     """Touch users must be able to zoom with two pointers."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "activePointers" in response.text
@@ -553,7 +550,7 @@ def test_topology_canvas_assigns_stable_motion_delay() -> None:
     """Device halos must receive a stable desynchronisation delay."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "deviceMotionDelay(deviceId)" in response.text
@@ -579,7 +576,7 @@ def test_topology_canvas_maps_domain_health_statuses_to_visual_states() -> None:
     """Domain unavailable and stale states must use visible topology styles."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert 'unavailable: "unhealthy"' in response.text
@@ -590,7 +587,7 @@ def test_topology_canvas_renders_premium_device_cards() -> None:
     """Equipment cards must expose a rich but compact hierarchy."""
     client = make_client()
 
-    javascript = client.get("/ui/topology_canvas.js")
+    javascript = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert javascript.status_code == 200
@@ -609,7 +606,7 @@ def test_topology_canvas_supports_collapsible_radio_groups() -> None:
     """Wi-Fi and Z-Wave leaves must be compact and collapsible."""
     client = make_client()
 
-    javascript = client.get("/ui/topology_canvas.js")
+    javascript = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert javascript.status_code == 200
@@ -632,7 +629,7 @@ def test_topology_canvas_routes_only_declared_radio_links() -> None:
     """Wi-Fi and Z-Wave rendering must not add synthetic bus segments."""
     client = make_client()
 
-    javascript = client.get("/ui/topology_canvas.js")
+    javascript = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert javascript.status_code == 200
@@ -656,7 +653,7 @@ def test_topology_canvas_keeps_compact_health_and_presence_indicators_apart() ->
     """Compact radio devices must not overlay their health and presence states."""
     client = make_client()
 
-    javascript = client.get("/ui/topology_canvas.js")
+    javascript = get_canvas(client)
 
     assert javascript.status_code == 200
     assert '? "translate(54 34)"' in javascript.text
@@ -668,7 +665,7 @@ def test_topology_canvas_supports_the_zwave_module_kind() -> None:
     client = make_client()
 
     page = client.get("/ui/")
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     utils = client.get("/ui/utils.js")
 
     assert page.status_code == 200
@@ -686,7 +683,7 @@ def test_topology_device_title_preserves_complete_information() -> None:
     """Compact cards must retain full details in their SVG title."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert 'const title = this.createSvgElement("title")' in response.text
@@ -697,7 +694,7 @@ def test_topology_device_long_labels_stay_inside_cards() -> None:
     """Long equipment names must be resized before they can overflow."""
     client = make_client()
 
-    javascript = client.get("/ui/topology_canvas.js")
+    javascript = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert javascript.status_code == 200
@@ -715,7 +712,7 @@ def test_topology_canvas_preserves_card_readability_on_compact_screens() -> None
     """Compact screens must start with a readable, pannable viewport."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert 'window.matchMedia?.("(max-width: 620px)").matches' in response.text
@@ -731,7 +728,7 @@ def test_topology_canvas_renders_unified_tools_panel() -> None:
     """The topology must expose one unified controls and help panel."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "createToolsPanel()" in response.text
@@ -761,7 +758,7 @@ def test_topology_tools_panel_can_collapse() -> None:
     """The reading help must be collapsible without hiding map controls."""
     client = make_client()
 
-    response = client.get("/ui/topology_canvas.js")
+    response = get_canvas(client)
 
     assert response.status_code == 200
     assert "toolsPanelCollapsed" in response.text
@@ -810,7 +807,7 @@ def test_topology_focus_animates_solid_and_dashed_links() -> None:
     """Selected equipment must expose visible motion on every link type."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert canvas.status_code == 200
@@ -847,7 +844,7 @@ def test_topology_canvas_draws_equipment_as_icon_nodes() -> None:
     """Equipment must be drawn as icon tiles, with the card as a hit area."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert canvas.status_code == 200
@@ -865,7 +862,7 @@ def test_topology_canvas_folds_radio_devices_into_cluster_badges() -> None:
     """A hub serving radio devices must expose a fold/unfold badge."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert "createRadioHubIndex(" in canvas.text
@@ -880,7 +877,7 @@ def test_topology_canvas_highlights_path_to_internet() -> None:
     """Selecting a device must light the chain of links up to Internet."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert "pathToInternet(" in canvas.text
@@ -893,7 +890,7 @@ def test_topology_canvas_offers_search_and_problem_navigation() -> None:
     """The map must offer a search, a problem filter and a problem jump."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert "createFinderControls(" in canvas.text
@@ -908,7 +905,7 @@ def test_wired_links_carry_capacity_paced_dots() -> None:
     """Wired links must animate dots whose pace comes from link capacity."""
     client = make_client()
 
-    canvas = client.get("/ui/topology_canvas.js")
+    canvas = get_canvas(client)
     stylesheet = client.get("/ui/styles/topology.css")
 
     assert "syncFlowDots(" in canvas.text
@@ -917,3 +914,13 @@ def test_wired_links_carry_capacity_paced_dots() -> None:
     assert ".topology-link__dot" in stylesheet.text
     assert ".topology-link--dots" in stylesheet.text
     assert "prefers-reduced-motion: reduce" in canvas.text
+
+
+def test_topology_canvas_never_sizes_its_container() -> None:
+    """In the flow, each fit made the page taller, without end, on phones."""
+    styles = make_client().get("/ui/styles/topology.css").text.replace("\r\n", "\n")
+
+    first_rule = styles.split("\n.topology-canvas {", 1)[1].split("}", 1)[0]
+    assert "position: absolute;" in first_rule
+    assert "inset: 0;" in first_rule
+    assert styles.count("position: relative;\n    z-index: 1;\n    display: block") == 0

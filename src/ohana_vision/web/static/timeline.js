@@ -185,17 +185,6 @@ export class TimelineController {
     }
 
     /**
-     * Return all loaded periods.
-     *
-     * @returns {TimelinePeriod[]}
-     */
-    getPeriods() {
-        return this.periodGroups.flatMap(
-            (group) => group.periods,
-        );
-    }
-
-    /**
      * Render the timeline from node periods.
      */
     render() {
