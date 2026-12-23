@@ -1,11 +1,13 @@
 """Tests for the Ohana-Vision command-line entry point."""
 
+import io
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from ohana_vision import __version__
+from ohana_vision.access import AccessStore
 from ohana_vision.configuration import (
     ApplicationConfiguration,
     Environment,
@@ -226,3 +228,55 @@ def test_pyproject_declares_console_entry_point() -> None:
 
     assert "[project.scripts]" in pyproject
     assert 'ohana-vision = "ohana_vision.main:main"' in pyproject
+
+
+def _security_file(tmp_path: Path) -> Path:
+    path = tmp_path / "vision.yaml"
+    path.write_text(
+        f"""
+server: {{host: 127.0.0.1, port: 8000}}
+security:
+  https_port: 8443
+  certificate_file: {(tmp_path / "absent.crt").as_posix()}
+  private_key_file: {(tmp_path / "absent.key").as_posix()}
+  database_path: {(tmp_path / "access.db").as_posix()}
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_missing_certificate_never_falls_back_to_plain_http(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = Mock()
+    monkeypatch.setattr("ohana_vision.main.uvicorn.run", plain)
+    monkeypatch.setattr("ohana_vision.server.asyncio.Runner", plain)
+
+    assert run(_security_file(tmp_path)) == 1
+    plain.assert_not_called()
+
+
+def test_password_is_read_from_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("os.geteuid", lambda: 1000, raising=False)
+    arguments = ["--config", str(_security_file(tmp_path)), "--set-password"]
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("trop court\n"))
+    assert main(arguments) == 1
+    assert not AccessStore(tmp_path / "access.db").has_password()
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("assez long, cette fois\n"))
+    assert main(arguments) == 0
+    assert AccessStore(tmp_path / "access.db").verify("assez long, cette fois")
+    assert "assez long" not in "".join(capsys.readouterr())
+
+
+def test_password_is_not_set_as_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("os.geteuid", lambda: 0, raising=False)
+
+    assert main(["--config", str(_security_file(tmp_path)), "--set-password"]) == 1
+    assert not (tmp_path / "access.db").exists()

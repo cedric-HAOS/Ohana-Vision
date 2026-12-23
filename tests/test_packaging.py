@@ -39,7 +39,7 @@ def test_package_installs_websocket_support() -> None:
         encoding="utf-8",
     )
 
-    assert '"uvicorn[standard]"' in pyproject
+    assert '"uvicorn[standard]>=' in pyproject
 
 
 def test_pyproject_packages_branding_assets() -> None:

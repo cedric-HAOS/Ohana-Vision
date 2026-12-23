@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import logging
+import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 import uvicorn
 
 from ohana_vision import __version__
+from ohana_vision.access import (
+    MINIMUM_PASSWORD_LENGTH,
+    AccessStore,
+    PasswordTooShortError,
+)
 from ohana_vision.configuration import (
     ConfigurationError,
     ConfigurationLoader,
+    SecurityConfiguration,
 )
+from ohana_vision.server import serve_securely
 from ohana_vision.web.bootstrap import build_application
 
 APPLICATION_VERSION = __version__
@@ -36,6 +46,11 @@ def create_argument_parser() -> argparse.ArgumentParser:
         help=(
             f"Application configuration file (default: {DEFAULT_CONFIGURATION_PATH})."
         ),
+    )
+    parser.add_argument(
+        "--set-password",
+        action="store_true",
+        help="Define the login password, close every session, then exit.",
     )
     parser.add_argument(
         "--version",
@@ -99,6 +114,20 @@ def run(
         configuration=configuration,
     )
 
+    if configuration.security is not None:
+        LOGGER.info("Listening in HTTPS on port %s", configuration.security.https_port)
+        try:
+            serve_securely(
+                application,
+                server=configuration.server,
+                security=configuration.security,
+            )
+        except OSError as error:
+            # Never fall back to plain HTTP: it would remove the login.
+            LOGGER.error("HTTPS cannot start: %s", error)
+            return 1
+        return 0
+
     uvicorn.run(
         application,
         host=configuration.server.host,
@@ -113,11 +142,54 @@ def run(
     return 0
 
 
+def set_password(configuration_path: Path) -> int:
+    """Read a new password from the terminal, or one line of standard input."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        # The service could no longer write to a database created by root.
+        print(
+            "À lancer avec l'utilisateur du service : sudo ohana vision-access",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        configuration = ConfigurationLoader.load(configuration_path)
+    except ConfigurationError as error:
+        print(error, file=sys.stderr)
+        return 1
+
+    if sys.stdin.isatty():
+        password = getpass.getpass(
+            f"Nouveau mot de passe de Vision ({MINIMUM_PASSWORD_LENGTH} caractères "
+            "au moins) : "
+        )
+        if password != getpass.getpass("Le même, une seconde fois : "):
+            print("Les deux mots de passe sont différents.", file=sys.stderr)
+            return 1
+    else:
+        password = sys.stdin.readline().rstrip("\r\n")
+
+    security = configuration.security or SecurityConfiguration()
+    try:
+        AccessStore(security.database_path).set_password(password)
+    except PasswordTooShortError:
+        print(
+            f"Le mot de passe doit avoir {MINIMUM_PASSWORD_LENGTH} caractères au "
+            "moins.",
+            file=sys.stderr,
+        )
+        return 1
+    print("Mot de passe enregistré ; les appareils connectés devront se reconnecter.")
+    return 0
+
+
 def main(
     arguments: Sequence[str] | None = None,
 ) -> int:
     """Run the Ohana-Vision command-line application."""
     parsed_arguments = parse_arguments(arguments)
+
+    if parsed_arguments.set_password:
+        return set_password(parsed_arguments.config)
 
     return run(
         configuration_path=parsed_arguments.config,

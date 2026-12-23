@@ -2,6 +2,7 @@
 
 export const API = Object.freeze({
     version: "/api/version",
+    session: "/api/session",
     shizuneVersion: "/shizune/version.json",
     runtime: "/api/runtime",
     runtimeVitals: "/api/runtime/vitals",
@@ -164,6 +165,11 @@ export async function requestJson(
             ...(options.headers ?? {}),
         },
     });
+
+    if (response.headers?.get("X-Ohana-Login") === "required") {
+        // The hash keeps the view to come back to.
+        window.location.assign(`/login${window.location.hash}`);
+    }
 
     if (!response.ok) {
         let detail =

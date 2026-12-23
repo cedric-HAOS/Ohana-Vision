@@ -31,10 +31,35 @@ mêmes refus que depuis la page « Mise à jour système ».
 Les onglets indisponibles sont désactivés selon les capacités réellement
 annoncées par l'Agent.
 
+## HTTPS et connexion
+
+Sans réglage, tout appareil du réseau local peut ouvrir et administrer Vision en
+HTTP. La commande `sudo ohana vision-access` d'Ohana-Installer active HTTPS et la
+connexion ; son guide décrit l'activation, le certificat et le mot de passe perdu.
+
+Une fois la connexion active :
+
+| Adresse | Ce qui passe |
+| --- | --- |
+| `https://vision.ohana.lan:8443` | Tout, après le mot de passe. Shizune (`/shizune/`) utilise son propre jeton. |
+| `http://ADRESSE:8000`, tout appareil | `GET /api/runtime/vitals` et `/ohana-vision-ca.crt` ; un navigateur est renvoyé vers HTTPS. |
+| `http://127.0.0.1:8000`, INFRA-01 seulement | En plus, les envois de l'Agent et `GET /api/version`. |
+
+- Il y a un seul mot de passe. Une session dure 30 jours après la dernière visite
+  sur l'appareil ; « Se déconnecter » la ferme.
+- Après cinq erreurs, l'adresse fautive attend de plus en plus longtemps, jusqu'à
+  15 minutes. Les connexions acceptées et refusées sont au journal.
+- Le mot de passe et les sessions sont hachés dans
+  `/var/lib/ohana-vision/access.db`, qui n'est pas sauvegardée.
+- Si le certificat est illisible, Vision ne démarre pas : elle ne revient jamais
+  d'elle-même à un accès sans mot de passe.
+
+Pour revenir au HTTP sans connexion, retirer la section `security` de
+`/etc/ohana-vision/vision.yaml` et redémarrer `ohana-vision.service`.
+
 ## Requêtes refusées par Vision
 
-Vision n'a pas de connexion : tout appareil du réseau local peut l'ouvrir et
-l'administrer. Elle refuse en revanche, avec le statut 403, ce qu'un autre site
+Connexion active ou non, Vision refuse, avec le statut 403, ce qu'un autre site
 lui envoie à travers le navigateur :
 
 - une action (`POST`, `PUT`, `DELETE`) ou un WebSocket dont l'en-tête `Origin`

@@ -19,7 +19,8 @@ dependencies = [
     "pydantic>=2.11",
     "PyYAML>=6.0",
     "tzdata>=2025.2",
-    "uvicorn[standard]",
+    # 0.36 fournit la fabrique de boucle utilisée par les deux écoutes.
+    "uvicorn[standard]>=0.36",
 ]
 
 [project.scripts]

@@ -1,0 +1,70 @@
+.login {
+    display: grid;
+    gap: var(--ohana-space-4);
+    align-content: center;
+    justify-items: center;
+
+    min-height: 100vh;
+    padding: var(--ohana-space-4);
+}
+
+.login__logo {
+    width: 4rem;
+    height: 4rem;
+}
+
+.login h1 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.login form {
+    display: grid;
+    gap: var(--ohana-space-3);
+
+    width: min(100%, 22rem);
+    padding: 1.5rem;
+
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.login input,
+.login button {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 var(--ohana-space-3);
+
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+
+    /* 16 px: under this size, Safari on iPhone zooms into the field. */
+    font-size: 1rem;
+}
+
+.login input {
+    color: var(--text);
+    background: var(--background);
+}
+
+.login button {
+    border-color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+    background: transparent;
+}
+
+.login button:disabled {
+    cursor: progress;
+    opacity: 0.6;
+}
+
+.login__message {
+    margin: 0;
+    color: var(--unhealthy);
+}
+
+.login__message:empty {
+    display: none;
+}

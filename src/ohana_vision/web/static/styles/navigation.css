@@ -195,6 +195,23 @@
     font-size: var(--ohana-font-size-xs);
 }
 
+.sidebar-logout {
+    min-height: 2.25rem;
+
+    border: 1px solid var(--ohana-border-subtle);
+    border-radius: var(--ohana-radius-md);
+
+    color: var(--ohana-text-secondary);
+    background: transparent;
+
+    font-size: var(--ohana-font-size-xs);
+    cursor: pointer;
+}
+
+.sidebar-logout[hidden] {
+    display: none;
+}
+
 .sidebar-versions {
     display: grid;
     gap: var(--ohana-space-1);

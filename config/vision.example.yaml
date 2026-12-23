@@ -13,6 +13,8 @@ web:
   # nom de domaine public seulement si Vision est ouverte avec ce nom.
   # allowed_hosts: [vision.example.com]
 
+# La section `security` (HTTPS et mot de passe) est ajoutée par `sudo ohana vision-access`.
+
 storage:
   database_path: /var/lib/ohana-vision/vision.db
   retention_days: 2

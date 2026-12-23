@@ -9,6 +9,7 @@ from ohana_vision.configuration.loader import (
     ConfigurationError,
     ConfigurationLoader,
 )
+from ohana_vision.configuration.security import SecurityConfiguration
 from ohana_vision.configuration.server import (
     ServerConfiguration,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "ConfigurationError",
     "ConfigurationLoader",
     "Environment",
+    "SecurityConfiguration",
     "ServerConfiguration",
     "StorageConfiguration",
     "WebConfiguration",

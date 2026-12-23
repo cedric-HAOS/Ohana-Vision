@@ -200,8 +200,8 @@ Ce qui suit est la part de Vision, relevée le 10 novembre 2026.
 - décider des pages qui se recoupent (Timeline, Historique et Observations ;
   Hôte, Ohana et Infrastructure) d'après celles réellement ouvertes : point 10
   de l'[audit de simplification](https://github.com/cedric-HAOS/Ohana-Platform/blob/main/docs/Audit-Simplification-2026-11.md) ;
-- décider si l'authentification, classée « Plus tard » ci-dessous, doit passer
-  avant : Vision est servie sur le LAN de confiance sans contrôle d'accès.
+- activer sur INFRA-01 HTTPS et la connexion (`sudo ohana vision-access`), codés
+  le 23 décembre 2026.
 
 **Statut : à décider.**
 
@@ -217,7 +217,6 @@ Ce qui suit est la part de Vision, relevée le 10 novembre 2026.
 
 ### Plus tard — Sécurité, utilisateurs et multi-site
 
-- authentification ;
 - rôles et permissions ;
 - préférences utilisateur ;
 - audit des actions ;

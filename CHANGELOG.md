@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- HTTPS et connexion : avec la section `security` de `vision.yaml`, écrite par `sudo ohana vision-access`, Vision s'ouvre en HTTPS sur le port 8443 et demande un mot de passe. Une session dure 30 jours après la dernière visite, par appareil. Changer le mot de passe ferme toutes les sessions. Sans cette section, rien ne change.
+- Port 8000, une fois la connexion active : il ne sert plus qu'à la lecture de `/api/runtime/vitals` (Home Assistant), aux envois de l'Agent depuis INFRA-01 et au téléchargement de l'autorité. Un navigateur est renvoyé vers l'adresse HTTPS.
+- Shizune garde son propre jeton et ne demande pas le mot de passe de Vision. Son adresse change : l'iPhone est à associer de nouveau.
 - Sécurité : une page d'un autre site, ouverte sur un appareil de la maison, ne peut plus agir sur Vision (redémarrage, réparation, configuration) ni ouvrir son WebSocket. Un nom de domaine public pointé vers INFRA-01 est refusé, sauf s'il est déclaré dans `web.allowed_hosts`. Vision ne s'affiche plus dans un cadre d'un autre site. L'Agent, Home Assistant et l'Installer ne sont pas concernés.
 - Incidents : une observation enregistrée dont le traitement d'incident avait échoué (base verrouillée) est reprise dès que l'Agent la renvoie. Vision la prenait pour un simple doublon et l'incident ne s'ouvrait, ou ne se fermait, qu'à son redémarrage.
 - Observations : la réception d'un doublon ne laisse plus de transaction ouverte, qui empêchait d'acquitter ou de mettre en sourdine un incident jusqu'à l'observation suivante.

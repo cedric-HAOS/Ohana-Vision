@@ -5,6 +5,7 @@ from pydantic import model_validator
 from ohana_vision.configuration.agent import AgentConfiguration
 from ohana_vision.configuration.base import ConfigurationModel
 from ohana_vision.configuration.environment import Environment
+from ohana_vision.configuration.security import SecurityConfiguration
 from ohana_vision.configuration.server import ServerConfiguration
 from ohana_vision.configuration.storage import StorageConfiguration
 from ohana_vision.configuration.web import WebConfiguration
@@ -18,6 +19,7 @@ class ApplicationConfiguration(ConfigurationModel):
     debug: bool = False
     server: ServerConfiguration = ServerConfiguration()
     web: WebConfiguration = WebConfiguration()
+    security: SecurityConfiguration | None = None
     agent: AgentConfiguration = AgentConfiguration()
     storage: StorageConfiguration = StorageConfiguration()
 

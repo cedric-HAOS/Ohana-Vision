@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1" name="viewport"/>
+  <meta name="theme-color" content="#18C5E8">
+  <title>Connexion · Ohana Vision</title>
+  <link rel="icon" href="/ui/assets/favicons/favicon.svg" type="image/svg+xml">
+  <link href="/ui/design-system.css" rel="stylesheet"/>
+  <link href="/ui/styles/foundations.css" rel="stylesheet"/>
+  <link href="/ui/login.css" rel="stylesheet"/>
+ </head>
+ <body>
+  <main class="login">
+   <img alt="" class="login__logo" src="/ui/assets/logos/symbol.svg">
+   <h1>Ohana Vision</h1>
+   <form id="login-form">
+    <input autocomplete="username" hidden name="username" type="text" value="ohana">
+    <label for="login-password">Mot de passe</label>
+    <input autocomplete="current-password" autofocus id="login-password" name="password" required type="password">
+    <p class="login__message" id="login-message" role="alert"></p>
+    <button id="login-submit" type="submit">Se connecter</button>
+   </form>
+  </main>
+  <script src="/ui/login.js" type="module"></script>
+ </body>
+</html>

@@ -7,11 +7,13 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from ohana_vision import __version__
+from ohana_vision.access import AccessStore, LoginThrottle
 from ohana_vision.administration import AgentAdministrationClient, AgentCompanionClient
 from ohana_vision.configuration import (
     ApplicationConfiguration,
 )
 from ohana_vision.topology import Topology
+from ohana_vision.web.access_gate import AccessGate
 from ohana_vision.web.api.topology_router import (
     router as topology_router,
 )
@@ -20,6 +22,7 @@ from ohana_vision.web.request_guard import CrossSiteRequestGuard
 from ohana_vision.web.routers import (
     api_router,
     root_router,
+    session_router,
     websocket_router,
 )
 from ohana_vision.web.websocket_hub import WebSocketHub
@@ -107,10 +110,13 @@ def create_app(
         label="Infrastructure non configurée",
     )
 
-    app.add_middleware(
-        CrossSiteRequestGuard,
-        allowed_hosts=resolved_configuration.web.allowed_hosts,
-    )
+    security = resolved_configuration.security
+    access_store = AccessStore(security.database_path) if security else None
+    allowed_hosts = list(resolved_configuration.web.allowed_hosts)
+    if security is not None:
+        app.add_middleware(AccessGate, security=security, store=access_store)
+        allowed_hosts.append(security.public_name)
+    app.add_middleware(CrossSiteRequestGuard, allowed_hosts=allowed_hosts)
     # Added last, so it wraps the guard and logs its refusals too.
     app.add_middleware(RefusedRequestLogger)
 
@@ -120,6 +126,8 @@ def create_app(
     app.state.infrastructure_snapshot = None
     app.state.administration_client = administration_client
     app.state.companion_client = companion_client
+    app.state.access_store = access_store
+    app.state.login_throttle = LoginThrottle()
 
     if context is not None:
         app.state.context = context
@@ -135,6 +143,7 @@ def create_app(
         }
 
     app.include_router(root_router)
+    app.include_router(session_router)
     app.include_router(api_router)
     app.include_router(websocket_router)
 
