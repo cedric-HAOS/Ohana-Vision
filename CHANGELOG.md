@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Base des observations : deux index en double sont supprimés au premier démarrage, soit environ un quart du fichier et moins d'écritures sur la carte SD. La place est rendue par tranches de 16 Mo à chaque purge.
+- Démarrage plus rapide : le dernier état de chaque capacité est lu dans l'index, sans parcourir tout l'historique.
+- Le nombre d'observations n'est plus recompté dans toute la base à chaque observation reçue.
 - HTTPS et connexion : avec la section `security` de `vision.yaml`, écrite par `sudo ohana vision-access`, Vision s'ouvre en HTTPS sur le port 8443 et demande un mot de passe. Une session dure 30 jours après la dernière visite, par appareil. Changer le mot de passe ferme toutes les sessions. Sans cette section, rien ne change.
 - Port 8000, une fois la connexion active : il ne sert plus qu'à la lecture de `/api/runtime/vitals` (Home Assistant), aux envois de l'Agent depuis INFRA-01 et au téléchargement de l'autorité. Un navigateur est renvoyé vers l'adresse HTTPS.
 - Shizune garde son propre jeton et ne demande pas le mot de passe de Vision. Son adresse change : l'iPhone est à associer de nouveau.

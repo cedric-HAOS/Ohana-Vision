@@ -41,6 +41,9 @@ class ObservationStore:
     _SCHEMA_VERSION = 2
     # Konoha writes about 26,000 observations a day: 30 s keeps the WAL small.
     _CHECKPOINT_INTERVAL_SECONDS = 30.0
+    # 16 MB per purge: compacting a large backlog at once would write it all to
+    # the SD card while observations wait. New rows reuse the pages left free.
+    _MAX_RELEASED_PAGES = 4_096
 
     def __init__(
         self,
@@ -69,6 +72,9 @@ class ObservationStore:
         self._lock = RLock()
         self._database_path = Path(database_path) if database_path is not None else None
         self._connection: sqlite3.Connection | None = None
+        # Counted once: each processed observation reads it, and COUNT(*) scans
+        # the whole table. Only this store adds or removes rows.
+        self._stored_rows = 0
         self._retention_days = retention_days
         self._purge_interval_seconds = purge_interval_seconds
         self._history_max_rows = history_max_rows
@@ -92,10 +98,7 @@ class ObservationStore:
         with self._lock:
             if self._connection is None:
                 return len(self._observations)
-            row = self._connection.execute(
-                "SELECT COUNT(*) AS count FROM observations"
-            ).fetchone()
-            return int(row["count"])
+            return self._stored_rows
 
     @property
     def observations(self) -> tuple[Observation, ...]:
@@ -203,19 +206,28 @@ class ObservationStore:
                     latest[key] = observation
             return tuple(sorted(latest.values(), key=lambda item: item.observed_at))
 
+        # One index lookup per capability: ranking every row read the whole table,
+        # which delayed each start of Vision.
         with self._lock:
             rows = self._connection.execute(
                 f"""
                 SELECT {self._COLUMN_NAMES}
-                FROM (
-                    SELECT {self._COLUMN_NAMES},
-                           ROW_NUMBER() OVER (
-                               PARTITION BY node_id, service_id, capability_id
-                               ORDER BY observed_at DESC, sequence DESC
-                           ) AS recency_rank
-                    FROM observations
+                FROM observations
+                WHERE sequence IN (
+                    SELECT (
+                        SELECT latest.sequence
+                        FROM observations AS latest
+                        WHERE latest.node_id = identity.node_id
+                          AND latest.service_id = identity.service_id
+                          AND latest.capability_id = identity.capability_id
+                        ORDER BY latest.observed_at DESC, latest.sequence DESC
+                        LIMIT 1
+                    )
+                    FROM (
+                        SELECT DISTINCT node_id, service_id, capability_id
+                        FROM observations
+                    ) AS identity
                 )
-                WHERE recency_rank = 1
                 ORDER BY observed_at, sequence
                 """
             ).fetchall()
@@ -480,6 +492,7 @@ class ObservationStore:
                 batch_removed = max(cursor.rowcount, 0)
                 removed += batch_removed
                 self._connection.commit()
+                self._stored_rows -= batch_removed
                 self._checkpoint_wal()
                 if batch_removed < self._PURGE_BATCH_SIZE:
                     break
@@ -509,6 +522,7 @@ class ObservationStore:
                 if self._table_exists("incident_observations"):
                     self._connection.execute("DELETE FROM incident_observations")
                 self._connection.commit()
+                self._stored_rows = 0
             self._observations.clear()
             self._observation_ids.clear()
 
@@ -566,12 +580,6 @@ class ObservationStore:
         )
         connection.execute(
             """
-            CREATE INDEX IF NOT EXISTS observations_lookup
-            ON observations(node_id, service_id, capability_id, observed_at)
-            """
-        )
-        connection.execute(
-            """
             CREATE INDEX IF NOT EXISTS observations_observed_at
             ON observations(observed_at, sequence)
             """
@@ -584,22 +592,21 @@ class ObservationStore:
         )
         connection.execute(
             """
-            CREATE INDEX IF NOT EXISTS observations_identity_latest
-            ON observations(
-                node_id, service_id, capability_id, observed_at, sequence
-            )
-            """
-        )
-        connection.execute(
-            """
             CREATE INDEX IF NOT EXISTS observations_identity_status
             ON observations(
                 node_id, service_id, capability_id, observed_at, sequence, status
             )
             """
         )
+        # Prefixes of observations_identity_status: a quarter of the file for nothing.
+        # An older Vision recreates them, so the schema version does not change.
+        connection.execute("DROP INDEX IF EXISTS observations_lookup")
+        connection.execute("DROP INDEX IF EXISTS observations_identity_latest")
         connection.execute(f"PRAGMA user_version={self._SCHEMA_VERSION}")
         connection.commit()
+        self._stored_rows = int(
+            connection.execute("SELECT COUNT(*) FROM observations").fetchone()[0]
+        )
         self._connection = connection
         self._checkpoint_wal()
 
@@ -616,7 +623,9 @@ class ObservationStore:
     def _release_free_pages(self) -> None:
         if self._connection is None:
             return
-        self._connection.execute("PRAGMA incremental_vacuum").fetchall()
+        self._connection.execute(
+            f"PRAGMA incremental_vacuum({self._MAX_RELEASED_PAGES})"
+        ).fetchall()
         self._connection.commit()
 
     def _checkpoint_wal(self) -> None:
@@ -654,6 +663,7 @@ class ObservationStore:
                 ),
             )
             self._connection.commit()
+            self._stored_rows += 1
         except sqlite3.IntegrityError as error:
             # The failed INSERT opened a transaction: left open, it would lock
             # the database for the incident store until the next observation.

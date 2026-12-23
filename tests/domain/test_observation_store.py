@@ -335,6 +335,97 @@ def test_existing_database_is_converted_once_and_purges_shrink_the_file(
     reopened.close()
 
 
+def test_redundant_indexes_are_dropped_and_space_is_released_gradually(
+    tmp_path: Path, monkeypatch
+) -> None:
+    path = tmp_path / "vision.db"
+    now = datetime(2026, 8, 10, 12, 0, tzinfo=UTC)
+
+    def observation(index: int, age: timedelta) -> Observation:
+        return Observation(
+            capability_id=f"dns.{index}",
+            service_id="dns-primary",
+            node_id="zwave-01",
+            status=HealthStatus.HEALTHY,
+            observed_at=now - age,
+            message="x" * 2_000,
+        )
+
+    store = ObservationStore(path, retention_days=7)
+    store.add_many(observation(index, timedelta(days=8)) for index in range(200))
+    store.close()
+    # As left by Vision 1.51.0.
+    legacy = sqlite3.connect(path)
+    legacy.execute(
+        "CREATE INDEX observations_lookup "
+        "ON observations(node_id, service_id, capability_id, observed_at)"
+    )
+    legacy.execute(
+        "CREATE INDEX observations_identity_latest ON observations("
+        "node_id, service_id, capability_id, observed_at, sequence)"
+    )
+    legacy.commit()
+    legacy.close()
+
+    monkeypatch.setattr(ObservationStore, "_MAX_RELEASED_PAGES", 10)
+    monkeypatch.setattr(ObservationStore, "purge_expired", lambda self: 0)
+    store = ObservationStore(path, retention_days=7)
+    monkeypatch.undo()
+    monkeypatch.setattr(ObservationStore, "_MAX_RELEASED_PAGES", 10)
+    connection = store._connection
+    assert connection is not None
+    names = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index'"
+        )
+    }
+    assert "observations_identity_status" in names
+    assert names.isdisjoint({"observations_lookup", "observations_identity_latest"})
+
+    pages = connection.execute("PRAGMA page_count").fetchone()[0]
+    assert store.purge_expired(now=now) == 200
+    assert connection.execute("PRAGMA page_count").fetchone()[0] == pages - 10
+    assert connection.execute("PRAGMA freelist_count").fetchone()[0] > 0
+    store.close()
+
+
+def test_the_stored_count_follows_the_database_without_counting_again(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "vision.db"
+    now = datetime.now(UTC)
+
+    def observation(age: timedelta) -> Observation:
+        return Observation(
+            capability_id="dns.resolve",
+            service_id="dns-primary",
+            node_id="zwave-01",
+            status=HealthStatus.HEALTHY,
+            observed_at=now - age,
+        )
+
+    store = ObservationStore(path, retention_days=7)
+    kept = store.add(observation(timedelta(days=1)))
+    store.add(observation(timedelta(days=8)))
+    with pytest.raises(DuplicateObservationError):
+        store.add(kept)
+    statements: list[str] = []
+    assert store._connection is not None
+    store._connection.set_trace_callback(statements.append)
+    assert store.observation_count == 2
+    assert statements == []
+    assert store.purge_expired(now=now) == 1
+    assert store.observation_count == 1
+    store.close()
+
+    reopened = ObservationStore(path, retention_days=7)
+    assert reopened.observation_count == 1
+    reopened.clear()
+    assert reopened.observation_count == 0
+    reopened.close()
+
+
 def test_sqlite_retention_purges_in_checkpointed_batches(
     tmp_path: Path, monkeypatch
 ) -> None:
